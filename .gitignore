@@ -1,0 +1,37 @@
+# PlatformIO and ESP-IDF
+.pio/
+.pioenvs/
+.piolibdeps/
+build/
+sdkconfig
+sdkconfig.c3
+sdkconfig.c3.old
+sdkconfig.old
+compile_commands.json
+managed_components/
+
+# Local credentials, signing keys and device images
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.bin
+*.tape
+*hotspot*.txt
+*access*.txt
+secrets.*
+wifi_credentials.*
+credentials.*
+
+# Local editors, caches and slicer output
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+*.gcode
+*.bgcode
+*.FCStd1

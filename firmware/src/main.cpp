@@ -1,0 +1,329 @@
+#include <Arduino.h>
+#include <esp32-hal-rgb-led.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <ArduinoJson.h>
+#include <MD_Parola.h>
+#include "roots.h"
+#include "ui.h"
+
+MD_Parola matrix(MD_MAX72XX::FC16_HW,4,6,5,4); // DIN, CLK, CS, modules
+constexpr uint16_t port=80;
+WebServer server(port);
+Preferences prefs;
+struct Settings {
+  char list[3001],ssid[33],pass[64],reserved[129] /* preserve NVS layout */;
+  uint16_t minutes=5;
+} cfg, draft;
+struct Quote {
+  char symbol[16];
+  float price,change;
+  uint32_t stamp;
+  const char *error;
+} quotes[300];
+struct Job { uint32_t version; int index; char symbol[16]; };
+struct Result { uint32_t version; int index; float price,change; uint32_t stamp; const char *error; };
+QueueHandle_t jobs,results;
+int count=0,cursor=0,slide=0;
+uint32_t cycleStart=0,version=0,due=0,lastStart=0,blockedUntil=0;
+bool busy=false,blocked=false,started=false;
+char banner[96];
+struct Screen { uint8_t speed=5, brightness=1, mode=1; } screen;
+uint8_t phase=0;
+Quote snapshot{};
+bool restartScreen=false;
+uint16_t stepMs(){return 135-10*screen.speed;}
+// Compact 4-column digits leave room for cents on a 32-column display.
+const uint8_t numbers[10][5]={
+ {4,62,65,65,62},{3,66,127,64,0},{4,98,81,73,70},{4,34,65,73,54},
+ {4,24,20,18,127},{4,39,69,69,57},{4,62,73,73,50},{4,1,113,9,7},
+ {4,54,73,73,54},{4,38,73,73,62}};
+const uint8_t point[]={1,64};
+bool valid(Screen v){return v.speed>=1&&v.speed<=10&&v.brightness>=1&&v.brightness<=4&&v.mode<=1;}
+bool testingWifi=false;
+uint32_t bootId;
+bool localWrite(){
+  String host=server.client().localIP().toString();
+  return (server.hostHeader()==host || server.hostHeader()==host+":80") && server.header("X-Tape")=="1";
+}
+void displaySettings(){
+  if(!localWrite()){server.send(403,"text/plain","Use the device IP.");return;}
+  Screen next;
+  for(const char *k:{"speed","brightness","mode"}){
+    String v=server.arg(k);
+    if(!v.length() || v.length()>2 || String(v.toInt())!=v){
+      server.send(400,"text/plain","Invalid setting.");return;
+    }
+  }
+  next.speed=server.arg("speed").toInt();next.brightness=server.arg("brightness").toInt();
+  next.mode=server.arg("mode").toInt();
+  if(!valid(next)){server.send(400,"text/plain","Setting out of range.");return;}
+  if(prefs.putBytes("screen",&next,sizeof next)!=sizeof next){server.send(500,"text/plain","Storage error.");return;}
+  screen=next;
+  restartScreen=true;
+  server.send(200,"text/plain","Display settings saved.");
+}
+bool online(){return WiFi.status()==WL_CONNECTED;}
+bool synced(){return time(nullptr)>1700000000;}
+#include "update.h"
+#include "features.h"
+#include "uart_setup.h"
+void restartDevice(){
+  if(!localWrite() || server.arg("confirm")!="restart")
+    return server.send(403,"text/plain","Confirm restart from the device dashboard.");
+  if(testingWifi || updater::handle || updater::allowed || updater::reboot)
+    return server.send(409,"text/plain","Device busy. Try again shortly.");
+  server.send(200,"text/plain","Restarting. Waiting for the device...");
+  updater::reboot=millis()+1200;
+}
+bool admin(){return server.client().localIP()==WiFi.softAPIP() && (server.hostHeader()=="192.168.4.1" || server.hostHeader()=="192.168.4.1:80");}
+const char *status(){
+  if(testingWifi)return "Testing Wi-Fi";
+  if(!*cfg.ssid)return "Set up Wi-Fi";
+  if(!online())return "Wi-Fi offline";
+  if(!count)return "Watchlist empty";
+  if(!synced())return "Syncing clock";
+  if(blocked)return "Quote limit · paused for 60 s";
+  return busy?"Fetching quotes":"Connected";
+}
+bool parseList(const char *p,bool apply){
+  int n=0;
+  while(*p){
+    const char *start=p;
+    if(*p<'A'||*p>'Z'||n>=300)return false;
+    while(*p&&*p!=','){
+      if(!isupper((unsigned char)*p)&&!isdigit((unsigned char)*p)&&*p!='.'&&*p!='-')return false;
+      if(++p-start>15)return false;
+    }
+    if(apply){
+      Quote &q=quotes[n];q={};memcpy(q.symbol,start,p-start);q.error="Pending";
+    }
+    n++;
+    if(*p && !*++p)return false;
+  }
+  if(apply){phase=0;count=n;cursor=slide=0;due=millis();version++;}
+  return n<=draft.minutes*30;
+}
+void save(){
+  auto fail=[](const char *s){server.send(400,"text/plain",s);};
+  if(!localWrite()){server.send(403,"text/plain","Open the dashboard by device IP.");return;}
+  if(testingWifi || updater::reboot)return server.send(409,"text/plain","Device busy. Try again shortly.");
+  draft=cfg;
+  String symbols=server.arg("list"),ssid=server.arg("ssid"),pass=server.arg("pass");
+  long m=server.arg("minutes").toInt();
+  if(m<1||m>1440||!server.hasArg("list")||symbols.length()>3000)return fail("Check interval and list size.");
+  draft.minutes=m;
+  if(!parseList(symbols.c_str(),false))return fail("Check symbols or increase interval.");
+  symbols.toCharArray(draft.list,sizeof draft.list);
+  if(ssid.length()>32||pass.length()>63||(pass.length()&&(!ssid.length()||pass.length()<8)))return fail("Check network name and password.");
+  if((ssid.length()||pass.length())&&!admin()){
+    server.send(403,"text/plain","Wi-Fi settings require the setup network.");return;
+  }
+  if(ssid.length()){
+    memset(draft.ssid,0,sizeof draft.ssid);memset(draft.pass,0,sizeof draft.pass);
+    ssid.toCharArray(draft.ssid,sizeof draft.ssid);pass.toCharArray(draft.pass,sizeof draft.pass);
+  }
+  memset(draft.reserved,0,sizeof draft.reserved);
+  if(prefs.putBytes("config",&draft,sizeof draft)!=sizeof draft)return fail("Storage error.");
+  cfg=draft;parseList(cfg.list,true);
+  server.send(200,"text/plain","Saved. Quotes refresh automatically.");
+  if(ssid.length()){WiFi.mode(WIFI_AP_STA);WiFi.disconnect();WiFi.begin(cfg.ssid,cfg.pass);configTime(0,0,"pool.ntp.org","time.google.com");}
+}
+void state(){
+  server.sendHeader("Cache-Control","no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200,"application/json","");
+  String chunk;
+  chunk.reserve(4200);
+  chunk="{\"admin\":";chunk+=(admin()?"true":"false");
+  extraState(chunk);
+  chunk+=",\"boot\":";chunk+=bootId;
+  chunk+=",\"speed\":";chunk+=int(screen.speed);
+  chunk+=",\"brightness\":";chunk+=int(screen.brightness);
+  chunk+=",\"mode\":";chunk+=int(screen.mode);
+  chunk+=",\"ready\":";chunk+=(*cfg.ssid?"true":"false");
+  chunk+=",\"status\":\"";chunk+=status();
+  if(online()){chunk+=" · ";chunk+=WiFi.localIP().toString();chunk+=":80";}
+  chunk+="\",\"list\":\"";chunk+=cfg.list;chunk+="\",\"minutes\":";chunk+=cfg.minutes;chunk+=",\"rows\":[";
+  for(int i=0;i<count;i++){
+    Quote &q=quotes[i];
+    if(i)chunk+=',';
+    chunk+="[\"";chunk+=q.symbol;chunk+="\",";chunk+=String(q.price,2);chunk+=',';
+    chunk+=isfinite(q.change)?String(q.change,2):String("null");
+    chunk+=',';chunk+=q.stamp;chunk+=",\"";chunk+=q.error?q.error:"";chunk+="\"]";
+    if(chunk.length()>1024){server.sendContent(chunk);chunk="";}
+  }
+  chunk+="]}";server.sendContent(chunk);server.sendContent("");
+}
+void fetchTask(void*){
+  Job j;
+  for(;;){
+    xQueueReceive(jobs,&j,portMAX_DELAY);
+    Result r={j.version,j.index,0,NAN,0,"Network or TLS error"};
+    WiFiClientSecure client;client.setCACert(roots);client.setHandshakeTimeout(10);
+    HTTPClient http;http.useHTTP10(true);http.setTimeout(8000);
+    http.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36");
+    if(http.begin(client,String("https://query1.finance.yahoo.com/v8/finance/chart/")+j.symbol+"?interval=1d&range=1d")){
+      http.addHeader("Accept-Encoding","identity");
+      int code=http.GET();
+      if(code==200){
+        StaticJsonDocument<512> filter;
+        auto fields=filter["chart"]["result"][0]["meta"].to<JsonObject>();
+        for(auto k:{"regularMarketPrice","regularMarketTime","chartPreviousClose","regularMarketChangePercent","currency"})fields[k]=true;
+        StaticJsonDocument<1024> d;
+        auto err=deserializeJson(d,http.getStream(),DeserializationOption::Filter(filter));
+        auto meta=d["chart"]["result"][0]["meta"];
+        r.error=err?"Invalid response":"No quote";
+        if(!err && meta["regularMarketPrice"].as<float>()>0 && meta["regularMarketTime"].as<uint32_t>()){
+          if(meta["currency"]=="USD"){
+            r.price=meta["regularMarketPrice"];r.stamp=meta["regularMarketTime"];
+            float prev=meta["chartPreviousClose"]|0.0f;
+            r.change=meta["regularMarketChangePercent"]|(prev>0?(r.price/prev-1)*100:NAN);
+            r.error=nullptr;
+          }else r.error="USD symbols only";
+        }
+      }else if(code==429)r.error="Rate limited";
+      else if(code==404)r.error="Symbol not found";
+      else if(code>0)r.error="Quote service unavailable";
+      http.end();
+    }
+    xQueueSend(results,&r,portMAX_DELAY);
+  }
+}
+void schedule(){
+  uint32_t now=millis();
+  Result r;
+  if(xQueueReceive(results,&r,0)){
+    busy=false;
+    if(r.error&&!strcmp(r.error,"Rate limited")){blocked=true;blockedUntil=now+60000;}
+    if(r.version==version && r.index>=0 && r.index<count){
+      Quote &q=quotes[r.index];
+      q.error=r.error;
+      if(!r.error){q.price=r.price;q.change=r.change;q.stamp=r.stamp;}
+    }
+  }
+  if(blocked && int32_t(now-blockedUntil)>=0)blocked=false;
+  if(busy||blocked||!count||!online()||!synced()||testingWifi||updater::reboot||int32_t(now-due)<0||
+     (started && now-lastStart<2000))return;
+  Job j={version,cursor,{}};strcpy(j.symbol,quotes[cursor].symbol);
+  if(cursor==0)cycleStart=now;
+  cursor=(cursor+1)%count;
+  lastStart=now;started=busy=true;due=cursor?now+2000:cycleStart+cfg.minutes*60000UL;
+  xQueueSend(jobs,&j,portMAX_DELAY);
+}
+void scroll(){
+  static uint32_t shownIP=0;
+  static bool first=true;
+  static bool repeatIP=false;
+  const bool connected=online() && uint32_t(WiFi.localIP())!=0;
+  const IPAddress address=connected?WiFi.localIP():WiFi.softAPIP();
+  if(!connected || first || shownIP!=uint32_t(address) || repeatIP){
+    snprintf(banner,sizeof banner,"%s %s:%u",connected?"WiFi":"Tape-C3",address.toString().c_str(),port);
+    if((first || shownIP!=uint32_t(address)) && console::stage==console::Idle)
+      Serial.printf("Display: %s\n",banner);
+    repeatIP=connected && (first || shownIP!=uint32_t(address));
+    shownIP=uint32_t(address);
+    first=false;
+  }
+  else if(!count||!synced()){
+    snprintf(banner,sizeof banner,"%s",status());
+    repeatIP=true;
+  }
+  else if(screen.mode){
+    // Freeze one quote across the three panels, even during a refresh.
+    if(phase==0)snapshot=quotes[slide];
+    const Quote &q=snapshot;
+    bool falling=phase==2 && q.change<0;
+    if(phase==0)snprintf(banner,sizeof banner,"%s",q.symbol);
+    else if(q.error)snprintf(banner,sizeof banner,"%s",q.error);
+    else if(phase==1){
+      snprintf(banner,sizeof banner,"$%.2f",q.price);
+      if(matrix.getTextColumns(banner)>32)snprintf(banner,sizeof banner,"%.2f",q.price);
+    }else snprintf(banner,sizeof banner,"%c%.2f%%",q.change>0?'^':q.change<0?'~':'=',fabs(q.change));
+    uint16_t hold=(phase==1?2400:1850)+(5-int(screen.speed))*160;
+    if(++phase>2 || (phase==2 && (q.error||!isfinite(q.change)))){
+      phase=0;slide=(slide+1)%count;
+    }
+    if(matrix.getTextColumns(banner)<=32){
+      auto direction=falling?PA_SCROLL_DOWN:PA_SCROLL_UP;
+      matrix.displayText(banner,PA_CENTER,stepMs()/2,hold,direction,direction);
+      return;
+    }
+  }
+  else{
+    Quote &q=quotes[slide];slide=(slide+1)%count;
+    if(q.error)snprintf(banner,sizeof banner,"%s %s",q.symbol,q.error);
+    else if(isfinite(q.change))snprintf(banner,sizeof banner,"%s $%.2f %c%.2f%%",q.symbol,q.price,q.change>0?'^':q.change<0?'~':'=',fabs(q.change));
+    else snprintf(banner,sizeof banner,"%s $%.2f",q.symbol,q.price);
+  }
+  matrix.displayScroll(banner,PA_LEFT,PA_SCROLL_LEFT,stepMs());
+}
+void setup(){
+  Serial.begin(115200);
+  Serial.setDebugOutput(false);
+  neopixelWrite(8,0,0,0);
+  matrix.begin();matrix.setIntensity(0);matrix.displayClear();
+  matrix.displayShutdown(true);
+  delay(1000);
+  prefs.begin("tape",false);
+  if(prefs.isKey("config") && prefs.getBytesLength("config")==sizeof cfg)prefs.getBytes("config",&cfg,sizeof cfg);
+  draft=cfg;parseList(cfg.list,true);loadFeatures();
+  bootId=esp_random();
+  Serial.println("Starting WiFi");
+  WiFi.persistent(false);
+  WiFi.onEvent([](WiFiEvent_t event,WiFiEventInfo_t info){
+    if(event==ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+      Serial.printf("Station disconnect reason %u\n",info.wifi_sta_disconnected.reason);
+    if(event==ARDUINO_EVENT_WIFI_STA_GOT_IP)
+      Serial.printf("Station IP %s\n",WiFi.localIP().toString().c_str());
+  });
+  if(!WiFi.mode(*cfg.ssid?WIFI_AP_STA:WIFI_AP))Serial.println("WiFi mode failed");
+  Serial.println("Preparing setup network");
+
+  String secret=prefs.getString("ap","");
+  if(!secret.length()){
+    char buf[17];snprintf(buf,sizeof buf,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+    secret=buf;prefs.putString("ap",secret);
+  }
+  if(prefs.isKey("screen") && prefs.getBytesLength("screen")==sizeof screen)prefs.getBytes("screen",&screen,sizeof screen);
+  if(!valid(screen))screen=Screen{};
+  for(int i=0;i<10;i++)matrix.addChar('0'+i,numbers[i]);
+  matrix.addChar('.',point);
+  static const uint8_t up[]={5,4,2,127,2,4},down[]={5,16,32,127,32,16};
+  matrix.addChar('^',up);matrix.addChar('~',down);
+  matrix.setIntensity(screen.brightness-1);
+  matrix.displayShutdown(false);
+  Serial.println("Starting Tape-C3");
+  if(!WiFi.softAP("Tape-C3",secret.c_str()))Serial.println("AP failed");
+  WiFi.setAutoReconnect(true);
+  if(*cfg.ssid)WiFi.begin(cfg.ssid,cfg.pass);
+  if(*cfg.ssid)configTime(0,0,"pool.ntp.org","time.google.com");
+  const char* headers[]={"X-Tape"};server.collectHeaders(headers,1);
+  server.on("/",HTTP_GET,[]{server.sendHeader("Cache-Control","no-store");server.sendHeader("X-Frame-Options","DENY");server.send_P(200,"text/html; charset=utf-8",page);});
+  server.on("/restart",HTTP_POST,restartDevice);
+  server.on("/night",HTTP_POST,nightPost);
+  server.on("/update",HTTP_POST,updater::finish,updater::receive);
+  server.on("/display",HTTP_POST,displaySettings);
+  server.on("/state",HTTP_GET,state);server.on("/save",HTTP_POST,save);server.begin();
+  Serial.printf("HTTP listening on port %u\n",port);
+  jobs=xQueueCreate(1,sizeof(Job));results=xQueueCreate(1,sizeof(Result));
+  xTaskCreate(fetchTask,"quotes",10240,nullptr,1,nullptr);
+  scroll();
+  if(!*cfg.ssid)Serial.println("USB SETUP READY");
+  console::help();
+}
+void loop(){
+  static uint32_t retry=0;
+  console::tick();
+  if(!testingWifi&&*cfg.ssid&&!online()&&millis()-retry>30000){retry=millis();WiFi.reconnect();}
+  server.handleClient();
+  if(updater::reboot && int32_t(millis()-updater::reboot)>=0)ESP.restart();
+  schedule();nightTick();
+  if(sleeping){delay(2);return;}
+  if(restartScreen){restartScreen=false;phase=0;matrix.displayClear();scroll();}
+  else if(matrix.displayAnimate())scroll();
+  delay(2);
+}
