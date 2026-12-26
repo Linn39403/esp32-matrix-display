@@ -1,18 +1,47 @@
 # ESP32 Matrix Display
 
-A 32 × 8 LED desk display with a Wi-Fi dashboard and a 3D-printed case. An ESP32-C3 sits behind four MAX7219 modules, leaving the front clear for a single white diffuser.
+A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start a focus session or draw pixel art from a browser on your Wi-Fi network. The ESP32-C3 serves the dashboard and runs the display even after you close the browser.
 
 ![V7 enclosure with ESP32 in red dots across the white diffuser and the USB port on the right](docs/display.png)
 
-[Build the firmware](#quick-start) · [Wire the matrix](#wiring) · [Print the enclosure](CAD/README.md) · [Download the STEP assembly](CAD/V7_Assembly.step)
+[Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print the enclosure](CAD/README.md) · [STEP assembly](CAD/V7_Assembly.step)
 
-## What it displays
+## Seven apps on one matrix
 
-The included firmware turns the display into a stock ticker. It fetches USD quotes from Yahoo Finance over HTTPS and serves the controls from the ESP32 itself. No API key or companion server is required. The quote endpoint can change, rate-limit requests or return delayed prices.
+In **Matrix studio**, each tab shows only the controls for that app. The **On device** label tells you what’s playing. You can preview a change without interrupting the matrix, then use the app’s **Send**, **Show** or **Start** button to put it on the display.
 
-Choose **Pause & read** to see the symbol, price and daily change in sequence, or **Continuous scroll** to run them across the display. From the same dashboard you can reorder the watchlist, set a refresh interval, adjust speed and brightness, schedule quiet hours and restart the board.
+| App | What you can do |
+| --- | --- |
+| **Stocks** | Build and reorder a watchlist of up to 300 USD tickers. Set the refresh interval and read the symbol, price and daily change with **Pause & read** or **Continuous scroll**. |
+| **Free text** | Write up to 200 characters, insert symbols and preview left or right scrolling, bounce, blink or still text. |
+| **Pixel art** | Draw and erase on a 32 × 8 grid. Start from a built-in icon, undo a stroke, mirror the image or add motion. |
+| **Bus arrivals** | Enter a five-digit Singapore bus stop code. Pick individual services or **Select all**. The matrix cycles through the next arrivals and the dashboard shows up to three estimates per service. |
+| **Weather** | Choose from 47 Singapore areas. See temperature in °C, conditions, humidity and the hourly chance of rain. |
+| **Pomodoro** | Set focus time, break time and rounds. Pause, resume, skip a phase or reset. The default is four 25-minute rounds with five-minute breaks. |
+| **Countdown** | Start a duration timer up to 99:59:59 or count down to a date and time in Singapore. |
 
-The render shows example text. On startup the firmware scrolls the device address and port. To adapt the display to other data, start with [the firmware guide](firmware/README.md#changing-what-the-display-shows).
+The board fetches quotes from Yahoo Finance, Singapore bus arrivals from LTA via ArriveLah and weather from Open-Meteo. These integrations need no API key for personal use. Quotes can be delayed or rate-limited. See [data sources and refresh intervals](firmware/README.md#live-data) for details.
+
+## Schedule your day
+
+Under **Device settings → App schedule**, choose **Add switch**, set the time, app and days, then tick **Enabled** and choose **Save app schedule**. You can save up to 12 switches. Times use Singapore time (UTC+8).
+
+Here’s an example weekday routine. Scheduling is off by default.
+
+| Monday–Friday | App | What happens |
+| --- | --- | --- |
+| 07:15 | Weather | Check the chance of rain before leaving. |
+| 07:30 | Bus arrivals | Cycle through the services saved for your stop. |
+| 09:00 | Pomodoro | Start a fresh focus session with your saved durations. |
+| 18:00 | Free text | Show the last message you sent. |
+
+Set up each app once before scheduling it. A manual app change lasts until the next scheduled switch.
+
+## Shared controls
+
+- **LED display** adjusts scroll speed and brightness. Turning the display off blanks the LEDs while timers, schedules and the dashboard keep running.
+- **Night mode** dims or blanks the matrix during your chosen hours.
+- **System** shows uptime, Wi-Fi signal and free memory. You can restart the board or install a [signed wireless update](firmware/README.md#wireless-updates).
 
 ## Hardware
 
@@ -56,9 +85,9 @@ The prototype uses direct wiring and low brightness. The [MAX7219 data sheet, pa
    ```
 
 4. Enter your 2.4 GHz network name and password. Once connected, open the HTTP address shown on the matrix from a device on the same network. The dashboard listens on port 80.
-5. Add a symbol such as `AAPL`, choose the interval and select **Save watchlist**. Quotes start after the device clock synchronizes.
+5. Try **Free text** first. Type `ESP32`, choose a scrolling effect and select **Send text**. The message runs on the board and stays saved when you close the browser.
 
-Use a trusted network. The local dashboard has no user login. See [USB setup, recovery and signed updates](firmware/README.md) for the serial commands and storage details.
+Use a trusted network. The local HTTP dashboard has no login. For serial commands, saved settings and recovery, see the [firmware guide](firmware/README.md#wi-fi-and-recovery).
 
 ## Enclosure
 

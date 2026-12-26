@@ -9,6 +9,7 @@
 #include <MD_Parola.h>
 #include "roots.h"
 #include "ui.h"
+#include "studio_ui.h"
 
 MD_Parola matrix(MD_MAX72XX::FC16_HW,4,6,5,4); // DIN, CLK, CS, modules
 constexpr uint16_t port=80;
@@ -51,15 +52,23 @@ bool localWrite(){
 }
 void displaySettings(){
   if(!localWrite()){server.send(403,"text/plain","Use the device IP.");return;}
-  Screen next;
+  // A second client may have updated another form since the last poll.
+  bool style=server.hasArg("mode"),levels=server.hasArg("speed");
+  if((!style && !levels) || levels!=server.hasArg("brightness") || server.args()!=int(style)+2*int(levels))
+    return server.send(400,"text/plain","Invalid display fields.");
+  Screen next=screen;
   for(const char *k:{"speed","brightness","mode"}){
+    if(!server.hasArg(k))continue;
     String v=server.arg(k);
     if(!v.length() || v.length()>2 || String(v.toInt())!=v){
       server.send(400,"text/plain","Invalid setting.");return;
     }
   }
-  next.speed=server.arg("speed").toInt();next.brightness=server.arg("brightness").toInt();
-  next.mode=server.arg("mode").toInt();
+  if(levels){
+    next.speed=server.arg("speed").toInt();
+    next.brightness=server.arg("brightness").toInt();
+  }
+  if(style)next.mode=server.arg("mode").toInt();
   if(!valid(next)){server.send(400,"text/plain","Setting out of range.");return;}
   if(prefs.putBytes("screen",&next,sizeof next)!=sizeof next){server.send(500,"text/plain","Storage error.");return;}
   screen=next;
@@ -71,6 +80,10 @@ bool synced(){return time(nullptr)>1700000000;}
 #include "update.h"
 #include "features.h"
 #include "uart_setup.h"
+#include "content.h"
+#include "buses.h"
+#include "weather.h"
+#include "tools_ui_api.h"
 void restartDevice(){
   if(!localWrite() || server.arg("confirm")!="restart")
     return server.send(403,"text/plain","Confirm restart from the device dashboard.");
@@ -84,8 +97,10 @@ const char *status(){
   if(testingWifi)return "Testing Wi-Fi";
   if(!*cfg.ssid)return "Set up Wi-Fi";
   if(!online())return "Wi-Fi offline";
+  if(panel::current.mode!=panel::Stocks && !count)return "Connected";
   if(!count)return "Watchlist empty";
   if(!synced())return "Syncing clock";
+  if(buses::active()||weather::active())return "Connected";
   if(blocked)return "Quote limit · paused for 60 s";
   return busy?"Fetching quotes":"Connected";
 }
@@ -113,11 +128,18 @@ void save(){
   if(testingWifi || updater::reboot)return server.send(409,"text/plain","Device busy. Try again shortly.");
   draft=cfg;
   String symbols=server.arg("list"),ssid=server.arg("ssid"),pass=server.arg("pass");
-  long m=server.arg("minutes").toInt();
-  if(m<1||m>1440||!server.hasArg("list")||symbols.length()>3000)return fail("Check interval and list size.");
-  draft.minutes=m;
-  if(!parseList(symbols.c_str(),false))return fail("Check symbols or increase interval.");
-  symbols.toCharArray(draft.list,sizeof draft.list);
+  const bool watch=server.hasArg("list"),wifi=server.hasArg("ssid");
+  if(watch!=server.hasArg("minutes") || wifi!=server.hasArg("pass") ||
+     server.args()!=2*(int(watch)+int(wifi)) || (!watch && !ssid.length()))
+    return fail("Invalid settings fields.");
+  if(watch){
+    String interval=server.arg("minutes");
+    long m=interval.toInt();
+    if(m<1||m>1440||String(m)!=interval||symbols.length()>3000)return fail("Check interval and list size.");
+    draft.minutes=m;
+    if(!parseList(symbols.c_str(),false))return fail("Check symbols or increase interval.");
+    symbols.toCharArray(draft.list,sizeof draft.list);
+  }
   if(ssid.length()>32||pass.length()>63||(pass.length()&&(!ssid.length()||pass.length()<8)))return fail("Check network name and password.");
   if((ssid.length()||pass.length())&&!admin()){
     server.send(403,"text/plain","Wi-Fi settings require the setup network.");return;
@@ -128,8 +150,9 @@ void save(){
   }
   memset(draft.reserved,0,sizeof draft.reserved);
   if(prefs.putBytes("config",&draft,sizeof draft)!=sizeof draft)return fail("Storage error.");
-  cfg=draft;parseList(cfg.list,true);
-  server.send(200,"text/plain","Saved. Quotes refresh automatically.");
+  cfg=draft;
+  if(watch)parseList(cfg.list,true);
+  server.send(200,"text/plain",watch?"Saved. Quotes refresh automatically.":"Wi-Fi saved. Connecting…");
   if(ssid.length()){WiFi.mode(WIFI_AP_STA);WiFi.disconnect();WiFi.begin(cfg.ssid,cfg.pass);configTime(0,0,"pool.ntp.org","time.google.com");}
 }
 void state(){
@@ -140,6 +163,10 @@ void state(){
   chunk.reserve(4200);
   chunk="{\"admin\":";chunk+=(admin()?"true":"false");
   extraState(chunk);
+  buses::state(chunk);
+  weather::state(chunk);apps::state(chunk);
+  if(chunk.length()>640){server.sendContent(chunk);chunk="";}
+  chunk+=",\"active\":";chunk+=int(panel::current.mode);
   chunk+=",\"boot\":";chunk+=bootId;
   chunk+=",\"speed\":";chunk+=int(screen.speed);
   chunk+=",\"brightness\":";chunk+=int(screen.brightness);
@@ -163,6 +190,16 @@ void fetchTask(void*){
   for(;;){
     xQueueReceive(jobs,&j,portMAX_DELAY);
     Result r={j.version,j.index,0,NAN,0,"Network or TLS error"};
+    if(j.index==-2){
+      r.error=weather::fetch(uint8_t(j.symbol[0]));
+      xQueueSend(results,&r,portMAX_DELAY);
+      continue;
+    }
+    if(j.index==-1){
+      r.error=buses::fetch(j.symbol);
+      xQueueSend(results,&r,portMAX_DELAY);
+      continue;
+    }
     WiFiClientSecure client;client.setCACert(roots);client.setHandshakeTimeout(10);
     HTTPClient http;http.useHTTP10(true);http.setTimeout(8000);
     http.setUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36");
@@ -195,10 +232,13 @@ void fetchTask(void*){
 }
 void schedule(){
   uint32_t now=millis();
+  buses::syncStop(now);weather::sync(now);
   Result r;
   if(xQueueReceive(results,&r,0)){
     busy=false;
-    if(r.error&&!strcmp(r.error,"Rate limited")){blocked=true;blockedUntil=now+60000;}
+    if(r.index==-2)weather::accept(r.version,r.error,now);
+    else if(r.index==-1)buses::accept(r.version,r.error,now);
+    else if(r.error&&!strcmp(r.error,"Rate limited")){blocked=true;blockedUntil=now+60000;}
     if(r.version==version && r.index>=0 && r.index<count){
       Quote &q=quotes[r.index];
       q.error=r.error;
@@ -206,8 +246,23 @@ void schedule(){
     }
   }
   if(blocked && int32_t(now-blockedUntil)>=0)blocked=false;
-  if(busy||blocked||!count||!online()||!synced()||testingWifi||updater::reboot||int32_t(now-due)<0||
-     (started && now-lastStart<2000))return;
+  if(busy||!online()||!synced()||testingWifi||updater::reboot||updater::handle||updater::allowed)return;
+  if(weather::active() && int32_t(now-weather::due)>=0){
+    Job j={weather::generation,-2,{}};
+    j.symbol[0]=char(weather::area);
+    busy=true;
+    xQueueSend(jobs,&j,portMAX_DELAY);
+    return;
+  }
+  if(buses::active() && int32_t(now-buses::nextFetch)>=0){
+    Job j={buses::generation,-1,{}};
+    strcpy(j.symbol,buses::stop);
+    buses::nextFetch=now+30000;
+    busy=true;
+    xQueueSend(jobs,&j,portMAX_DELAY);
+    return;
+  }
+  if(blocked||!count||int32_t(now-due)<0||(started && now-lastStart<2000))return;
   Job j={version,cursor,{}};strcpy(j.symbol,quotes[cursor].symbol);
   if(cursor==0)cycleStart=now;
   cursor=(cursor+1)%count;
@@ -220,11 +275,23 @@ void scroll(){
   static bool repeatIP=false;
   const bool connected=online() && uint32_t(WiFi.localIP())!=0;
   const IPAddress address=connected?WiFi.localIP():WiFi.softAPIP();
-  if(!connected || first || shownIP!=uint32_t(address) || repeatIP){
+  // Announce the boot address and any new station IP once before returning
+  // to a locally saved message or drawing, even without Wi-Fi or NTP.
+  if(panel::current.mode!=panel::Stocks){
+    if(first || panel::address!=uint32_t(address)){
+      panel::address=uint32_t(address);
+    }else{
+      if(buses::active())buses::show();
+      else if(weather::active())weather::show();
+      else panel::begin();
+      return;
+    }
+  }
+  if(panel::current.mode!=panel::Stocks || !connected || first || shownIP!=uint32_t(address) || repeatIP){
     snprintf(banner,sizeof banner,"%s %s:%u",connected?"WiFi":"Tape-C3",address.toString().c_str(),port);
     if((first || shownIP!=uint32_t(address)) && console::stage==console::Idle)
       Serial.printf("Display: %s\n",banner);
-    repeatIP=connected && (first || shownIP!=uint32_t(address));
+    repeatIP=panel::current.mode==panel::Stocks && connected && (first || shownIP!=uint32_t(address));
     shownIP=uint32_t(address);
     first=false;
   }
@@ -271,6 +338,7 @@ void setup(){
   prefs.begin("tape",false);
   if(prefs.isKey("config") && prefs.getBytesLength("config")==sizeof cfg)prefs.getBytes("config",&cfg,sizeof cfg);
   draft=cfg;parseList(cfg.list,true);loadFeatures();
+  panel::load();apps::load();
   bootId=esp_random();
   Serial.println("Starting WiFi");
   WiFi.persistent(false);
@@ -292,10 +360,12 @@ void setup(){
   if(!valid(screen))screen=Screen{};
   for(int i=0;i<10;i++)matrix.addChar('0'+i,numbers[i]);
   matrix.addChar('.',point);
+  matrix.addChar(1,buses::icon);
+  matrix.addChar(2,buses::shortA);matrix.addChar(3,buses::shortR);
   static const uint8_t up[]={5,4,2,127,2,4},down[]={5,16,32,127,32,16};
   matrix.addChar('^',up);matrix.addChar('~',down);
   matrix.setIntensity(screen.brightness-1);
-  matrix.displayShutdown(false);
+  matrix.displayShutdown(!displayEnabled);
   Serial.println("Starting Tape-C3");
   if(!WiFi.softAP("Tape-C3",secret.c_str()))Serial.println("AP failed");
   WiFi.setAutoReconnect(true);
@@ -303,6 +373,15 @@ void setup(){
   if(*cfg.ssid)configTime(0,0,"pool.ntp.org","time.google.com");
   const char* headers[]={"X-Tape"};server.collectHeaders(headers,1);
   server.on("/",HTTP_GET,[]{server.sendHeader("Cache-Control","no-store");server.sendHeader("X-Frame-Options","DENY");server.send_P(200,"text/html; charset=utf-8",page);});
+  server.on("/studio.js",HTTP_GET,[]{
+    server.sendHeader("Cache-Control","no-store");
+    server.send_P(200,"application/javascript; charset=utf-8",studioScript);
+  });
+  server.on("/content",HTTP_GET,panel::readContent);
+  server.on("/content",HTTP_POST,panel::saveContent);
+  server.on("/timer",HTTP_POST,apps::timerPost);
+  server.on("/power",HTTP_POST,apps::powerPost);
+  server.on("/schedule",HTTP_POST,apps::schedulePost);
   server.on("/restart",HTTP_POST,restartDevice);
   server.on("/night",HTTP_POST,nightPost);
   server.on("/update",HTTP_POST,updater::finish,updater::receive);
@@ -310,7 +389,7 @@ void setup(){
   server.on("/state",HTTP_GET,state);server.on("/save",HTTP_POST,save);server.begin();
   Serial.printf("HTTP listening on port %u\n",port);
   jobs=xQueueCreate(1,sizeof(Job));results=xQueueCreate(1,sizeof(Result));
-  xTaskCreate(fetchTask,"quotes",10240,nullptr,1,nullptr);
+  xTaskCreate(fetchTask,"feeds",10240,nullptr,1,nullptr);
   scroll();
   if(!*cfg.ssid)Serial.println("USB SETUP READY");
   console::help();
@@ -321,9 +400,16 @@ void loop(){
   if(!testingWifi&&*cfg.ssid&&!online()&&millis()-retry>30000){retry=millis();WiFi.reconnect();}
   server.handleClient();
   if(updater::reboot && int32_t(millis()-updater::reboot)>=0)ESP.restart();
-  schedule();nightTick();
+  apps::tick();schedule();nightTick();
   if(sleeping){delay(2);return;}
-  if(restartScreen){restartScreen=false;phase=0;matrix.displayClear();scroll();}
+  if(panel::playing && online() && uint32_t(WiFi.localIP()) &&
+     uint32_t(WiFi.localIP())!=panel::address)restartScreen=true;
+  if(restartScreen){
+    if(buses::active())buses::resetRotation();
+    restartScreen=false;panel::playing=false;phase=0;matrix.displayClear();scroll();
+  }
+  if(panel::playing && apps::isTimer())apps::draw();
+  else if(panel::playing)panel::animate();
   else if(matrix.displayAnimate())scroll();
   delay(2);
 }

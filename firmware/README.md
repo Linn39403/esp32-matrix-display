@@ -1,6 +1,6 @@
 # Firmware
 
-This PlatformIO project builds Arduino on ESP-IDF for the 4 MB ESP32-C3-DevKitM-1. The environment is `c3`. The setup network and some dashboard labels use the device name **Tape-C3**.
+This PlatformIO project builds Arduino on ESP-IDF for the 4 MB ESP32-C3-DevKitM-1. The environment is `c3`. The setup network is named **Tape-C3**.
 
 ## Reproducible build
 
@@ -33,17 +33,100 @@ For manual setup, open a serial terminal at **115200 baud, 8N1**, with local ech
 
 The board stores settings in unencrypted NVS flash. Keep physical access to the serial port private. Anyone who can reach the HTTP dashboard can change display settings and restart the device. Keep it off public networks.
 
-## Dashboard behavior
-
-- The watchlist accepts up to 300 symbols and 3,000 characters including commas. A symbol starts with a letter and can contain up to 15 letters, digits, dots or dashes.
-- The interval covers a full watchlist cycle. It defaults to five minutes and ranges from 1 to 1,440 minutes. Allow at least one minute per 30 symbols, rounded up. Requests start at least two seconds apart. HTTP 429 pauses fetching for a minute.
-- Speed runs from 1 to 10 and brightness from 1 to 4. Save the display controls separately from the watchlist.
-- Night mode uses Singapore time (UTC+8). It can dim or blank the display while quotes continue to refresh.
-- **Restart device** reboots the board and preserves saved settings. Use `STATUS` if the router assigns a different address.
-
 ## Changing what the display shows
 
-The display uses four FC-16 modules and MD_Parola. In [main.cpp](src/main.cpp), `fetchTask()` retrieves quotes, `schedule()` queues requests and `scroll()` formats the next screen. For a different data source, start with the `Quote` and `Result` fields and the formatting in `scroll()`. Keep `matrix.displayAnimate()` running in the main loop so network requests do not stall the LEDs. The dashboard is embedded in [ui.h](src/ui.h). The schedule lives in [features.h](src/features.h).
+At startup the matrix scrolls its IP address and port, then resumes the saved app. Open that address from the same network. In **Matrix studio**, the selected tab controls the editor. **On device** identifies the app currently running. Use the app’s **Show**, **Send** or **Start** button to change it.
+
+### Free text and pixel art
+
+- **Free text** accepts up to 200 Unicode code points. Choose left or right scroll, bounce, blink or still. Messages wider than 32 columns need a moving effect. ASCII uses the board font. Other glyphs use the browser’s fonts and may lose detail at eight pixels high. Check the preview, then choose **Send text**.
+- **Pixel art** lets you tap or drag to draw. Start on a lit pixel to erase. With the grid focused, use the arrow keys to move and Space to toggle a pixel. An icon replaces the drawing. **Undo** restores it. You can mirror, scroll or blink the frame, or keep it still. Choose **Send artwork** to save it.
+
+The browser sends pixels to the ESP32. The last sent message and drawing are saved separately and can play offline. Anyone with dashboard access can read the saved content and bus stop, so avoid sensitive messages.
+
+### Bus arrivals
+
+1. Enter a five-digit Singapore stop code, including any leading zeros. Choose **Show buses** to load all services. Changing the stop starts a new selection with every service included.
+2. To narrow the list, choose **Clear** and tick the services you want. The preview and table follow your selection. **Select all** includes services that appear later too.
+3. Choose **Show buses** again to save your selection. One checkbox covers all rows with that service number.
+
+The matrix alternates between the service number and its next arrival. The dashboard shows up to three estimates per service and supports up to 40 service entries per stop.
+
+| Indicator | Meaning |
+| --- | --- |
+| `m` or `′` | Minutes remaining |
+| `ARR` | Less than a minute away |
+| Dash | No estimate for that arrival |
+| Dashed option | A saved service with no live arrivals |
+| **No match** | The feed has services, but none match the selection |
+
+### Weather
+
+Choose one of 47 Singapore areas and select **Show weather**. The default is City. The ESP32 sends the area’s approximate coordinates to Open-Meteo. The display cycles through temperature in °C, current conditions, relative humidity and the chance of precipitation for the current hour when available.
+
+### Pomodoro and countdown
+
+| Timer | Settings | Controls |
+| --- | --- | --- |
+| Pomodoro | 1–99 focus minutes, 1–60 break minutes, 1–12 rounds | **Start focus**, pause, resume, skip a phase or reset |
+| Duration | 1 second to 99:59:59 | **Start timer**, pause, resume or reset |
+| Date and time | Future Singapore time through 19 January 2038 at 11:14 SGT | **Show countdown** |
+
+Pomodoro defaults to four 25-minute focus periods with five-minute breaks. It finishes after the last focus period. The matrix uses `F` for focus, `B` for break and `P` for paused. Long event countdowns show days rounded up. Shorter ones show hours and minutes or minutes and seconds.
+
+Focus sessions and duration timers keep running with the browser closed, the LEDs off or Wi-Fi disconnected. Starting another app or rebooting ends the session and keeps its preset. A saved date countdown resumes after the clock synchronizes.
+
+### Stocks
+
+Enter symbols such as `AAPL, MSFT`, choose **Add ticker**, then drag or use the arrows to reorder them. Set the refresh interval and choose **Save watchlist**. Select **Show stocks** to display the saved list. Choose **Pause & read** or **Continuous scroll** and save with **Apply style**.
+
+- The watchlist accepts up to 300 symbols and 3,000 characters including commas. Each symbol starts with a letter and can contain up to 15 letters, digits, dots or dashes.
+- The interval covers a full watchlist cycle. It defaults to five minutes and ranges from 1 to 1,440 minutes. Allow at least one minute per 30 symbols, rounded up.
+
+## Live data
+
+The ESP32 fetches data over HTTPS after clock synchronization. The dashboard does not need to stay open.
+
+| Feed | Refresh | If the request fails |
+| --- | --- | --- |
+| Yahoo Finance USD quotes | Background watchlist cycle in all apps, at least two seconds between requests | HTTP 429 pauses requests for one minute. Quotes can be delayed and the endpoint may change. |
+| Singapore bus arrivals | Every 30 seconds while active | Retry after one minute. Discard data after 90 seconds. |
+| Singapore weather | Every 15 minutes while active | Retry after three minutes, or 15 minutes if rate-limited. Readings expire after 45 minutes. |
+
+Bus mode sends the stop code to [ArriveLah](https://github.com/cheeaun/arrivelah), an independent proxy for [LTA DataMall](https://datamall.lta.gov.sg/content/datamall/en/dynamic-data.html). Singapore LTA provides arrival data. The [Singapore forecast areas published by NEA](https://data.gov.sg/datasets/d_3f9e064e25005b0e42969944ccaf2e7a/view) supply the area names and coordinates. Both datasets are available under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
+
+Weather data by [Open-Meteo](https://open-meteo.com/en/docs) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its [free tier](https://open-meteo.com/en/pricing) covers personal, non-commercial use without an API key.
+
+## Device settings
+
+- **LED display** sets speed from 1 to 10 and brightness from 1 to 4. Choose **Apply display** to save both.
+- **Turn display off** blanks the LEDs while timers, schedules and network requests continue. The power setting survives a reboot. If **Turn display on** leaves the matrix dark, check **Night mode**.
+- **Night mode** dims or blanks the display during the selected hours in Singapore time (UTC+8).
+- **System** shows uptime, Wi-Fi signal, current free heap and the lowest free heap since boot. **Restart device** preserves saved settings. Use the serial `STATUS` command if the address changes.
+
+### App schedule
+
+The schedule starts disabled. Save the content or settings for each app first. Choose **Add switch**, set a time, select an app and mark the days. Tick **Enabled** and choose **Save app schedule**. You can add up to 12 switches. Two switches cannot share a minute on the same day.
+
+Switches fire at the specified Singapore clock minute after synchronization. A manual selection lasts until the next switch. Scheduled focus sessions and duration timers start fresh with their saved settings. Expired date targets are skipped. The board skips missed minutes while powered off and can repeat a switch if it restarts in that same minute.
+
+## Firmware layout
+
+- [main.cpp](src/main.cpp) drives the four FC-16 modules with MD_Parola. The FreeRTOS worker `fetchTask()` handles HTTPS for quotes, arrivals and weather. The main loop queues requests in `schedule()` and updates the display in `scroll()`. Keep `matrix.displayAnimate()` running between frames.
+- [ui.h](src/ui.h) embeds the dashboard. [The editor](src/studio_ui.h) fetches the font and saved content with `GET /content`. [The playback code](src/content.h) validates `POST /content` and saves a separate `matrix1` NVS record. Columns run left to right with the top LED in bit zero. [The renderer](src/matrix_frames.h) needs no network or per-frame allocation.
+- [apps_core.h](src/apps_core.h) defines timer phases and weekly schedule matching. [tools_ui_api.h](src/tools_ui_api.h) applies scheduled switches and handles power and timer commands. [features.h](src/features.h) handles night mode.
+
+## Host tests
+
+To check timers, scheduling, live data parsing, rendering and storage without a board, run these commands from the firmware directory. The content harness uses simulated preferences, HTTP requests and display hardware.
+
+```sh
+# After PlatformIO has installed ArduinoJson
+g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/apps.cpp -o /tmp/matrix-apps && /tmp/matrix-apps
+g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/arrivals.cpp -o /tmp/matrix-buses && /tmp/matrix-buses
+g++ -std=c++11 tests/frames.cpp -o /tmp/matrix-frames && /tmp/matrix-frames
+g++ -std=c++11 tests/content.cpp -o /tmp/matrix-content && /tmp/matrix-content
+```
 
 ## Wireless updates
 
@@ -56,4 +139,4 @@ pio run -e c3
 sh sign.sh /path/to/private.pem
 ```
 
-The [signing script](sign.sh) checks the signature and writes `Tape-C3.tape`. In **System → Wireless firmware update**, select the package and keep the board powered through reboot. [The updater](src/update.h) verifies the package and writes the inactive slot. This application check does not enable hardware secure boot or rollback protection.
+The [signing script](sign.sh) checks the signature and writes `Tape-C3.tape`. In **Device settings → System → Wireless firmware update**, select the package and keep the board powered through reboot. [The updater](src/update.h) verifies the package and writes the inactive slot. This application check does not enable hardware secure boot or rollback protection.

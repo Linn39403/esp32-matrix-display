@@ -1,7 +1,8 @@
 #pragma once
 struct Night { uint16_t start=0,end=420; uint8_t mode=0; } night;
-bool sleeping=false,dimmed=false;
+bool sleeping=false,dimmed=false,displayEnabled=true;
 void loadFeatures(){
+  displayEnabled=prefs.getBool("displayOn",true);
   if(prefs.isKey("night") && prefs.getBytesLength("night")==sizeof night)prefs.getBytes("night",&night,sizeof night);
 }
 void nightPost(){
@@ -19,7 +20,7 @@ void nightPost(){
 void nightTick(){
   int m=(time(nullptr)/60+480)%1440; // Singapore UTC+8
   bool active=synced() && (night.start<night.end?(m>=night.start&&m<night.end):(m>=night.start||m<night.end));
-  bool off=active&&night.mode==2,dim=active&&night.mode==1;
+  bool off=!displayEnabled||(active&&night.mode==2),dim=active&&night.mode==1;
   if(off!=sleeping || dim!=dimmed || restartScreen){
     sleeping=off;dimmed=dim;
     matrix.setIntensity(dim?0:screen.brightness-1);
