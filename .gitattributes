@@ -1,6 +1,6 @@
 *.stl binary
 *.step -text -diff
 *.png binary
-CAD/V7_Viewer.html -text -diff linguist-generated=true
+CAD/V7.2/V7.2_Viewer.html -text -diff linguist-generated=true
 firmware/src/public.h -text
 firmware/src/roots.h -text

@@ -2,9 +2,9 @@
 
 A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start a focus session or draw pixel art from a browser on your Wi-Fi network. The ESP32-C3 serves the dashboard and runs the display even after you close the browser.
 
-![V7 enclosure with ESP32 in red dots across the white diffuser and the USB port on the right](docs/display.png)
+![Matrix display enclosure with ESP32 in red dots across the white diffuser and the USB port on the right](docs/display.png)
 
-[Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print the enclosure](CAD/README.md) · [STEP assembly](CAD/V7_Assembly.step)
+[Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
 
 ## Seven apps on one matrix
 
@@ -98,8 +98,8 @@ Use a trusted network. The local HTTP dashboard has no login.
 
 ## Enclosure
 
-The V7 PLA case measures **135.8 × 39.6 × 37.8 mm**. Two tabs retain the ESP32 on the rear tray. A hidden front clip sits opposite the fifth screw at the USB end.
+The **V7.2** PLA enclosure measures **135.8 × 39.6 × 37.8 mm**. Print the [front](CAD/V7.2/V7.2_Front.stl) and [rear](CAD/V7.2/V7.2_Rear.stl) as a pair so the hook engages the matching pocket opposite the fifth screw.
 
-![Exploded CAD view of the front housing, diffuser, matrix, five-hole bracket, ESP32, rear tray and five screws](docs/exploded.png)
+For a new build, also print the [five-hole matrix bracket](CAD/V7.2/Matrix_bracket.stl) and [white diffuser](CAD/V7.2/Diffuser_0.6_guided.stl). You can reuse these parts if you already have them.
 
-The [print and assembly guide](CAD/README.md) lists the four parts and explains the fifth insert. Download [the interactive viewer](CAD/V7_Viewer.html) and open it locally to rotate the assembly or inspect the clip, ESP32 tabs and screw positions in cross-section.
+See the [V7.2 print and assembly guide](CAD/V7.2/README.md) for print orientation, PLA settings and assembly steps. Download the [interactive viewer](CAD/V7.2/V7.2_Viewer.html) and open it locally to inspect the latch, cross-sections and exploded view.
