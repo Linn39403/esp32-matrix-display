@@ -4,7 +4,7 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 
 <p align="center">
   <img src="docs/hardware-demo.gif" width="640" alt="A working ESP32 display cycling through Singapore bus services 58, 105, 109 and 133 and their arrival times"><br>
-  <em>Bus arrivals on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
+  <em>Bus arrivals in Singapore on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
 </p>
 
 [Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
