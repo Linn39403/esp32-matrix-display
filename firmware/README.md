@@ -67,7 +67,7 @@ In **Matrix studio**, the selected tab controls the editor. **On device** identi
 
 **Live** mirrors the running app. Choose **Preview** or **Edit artwork** to work locally, then **View live** to return without sending changes. Up to two browsers or tabs can watch live at once. Hidden tabs release their connection and stop polling. Reopening a tab reconnects it.
 
-**Waiting for frames…** appears after about 3.5 seconds without a valid frame. The dashboard keeps the last image visible. If the pause lasts about 8.5 seconds or the connection closes, **Reconnecting…** indicates that the browser is retrying. Repeated failures increase the delay between attempts. Close extra live tabs and check Wi-Fi signal strength if the message persists.
+If no frames arrive for about 2.3 seconds, the browser keeps the last image and requests a fresh 32 × 8 **Snapshot** over HTTP. When that succeeds, it replaces the stalled stream. **Live** returns when the stream resumes. **Reconnecting…** means the browser is retrying, with increasing delays after repeated failures. A full Wi-Fi outage prevents both snapshots and live frames.
 
 ### Free text and pixel art
 
@@ -147,7 +147,8 @@ Switches fire at the specified Singapore clock minute after synchronization. A m
 - [main.cpp](src/main.cpp) drives the four FC-16 modules with MD_Parola. The FreeRTOS worker `fetchTask()` handles HTTPS for quotes, arrivals and weather. The main loop queues requests in `schedule()` and updates the display in `scroll()`. Keep `matrix.displayAnimate()` running between frames.
 - [ui.h](src/ui.h) embeds the dashboard. [The editor](src/studio_ui.h) fetches the font and saved content with `GET /content`. [The playback code](src/content.h) validates `POST /content` and saves a separate `matrix1` NVS record. Columns run left to right with the top LED in bit zero. [The renderer](src/matrix_frames.h) needs no network or per-frame allocation.
 - [mirror.h](src/mirror.h) serves `GET /frames` as server-sent events. Each event contains one app digit (0–6), one display-state digit (0 for normal, 1 for dimmed, 2 for off) and 64 hexadecimal characters encoding the 32 columns. An unchanged image gets a heartbeat about every 1.5 seconds. Each viewer finishes any partial write before sending the latest frame. The browser paints at most once per animation frame.
-- [compress_ui.py](compress_ui.py) generates gzip assets during the PlatformIO build. [dashboard_http.h](src/dashboard_http.h) serves compressed or plain assets and JSON using two non-blocking response slots. Each slot sends up to 1,440 bytes per loop iteration. A dashboard request or live viewer keeps Wi-Fi power saving off until 30 seconds after the last activity.
+- [compress_ui.py](compress_ui.py) generates gzip assets during the PlatformIO build. [dashboard_http.h](src/dashboard_http.h) serves compressed or plain assets and JSON using two non-blocking response slots. Each slot sends up to 1,440 bytes per loop iteration. The one-shot `GET /frame` response contains the same 66 characters as one stream event, without the SSE wrapper.
+- On this USB-powered display, v1.1.1 disables modem sleep continuously. This can increase idle power use. The station scans all channels for the strongest matching access point at join time, which may take longer. Automatic reconnect remains enabled. [The fallback](src/reconnect.h) waits for 30 continuous seconds offline before forcing a retry. `GET /state` reports the firmware version and the driver’s transmit limit, power-saving mode and configured channel width under `wifi`. The transmit limit is a ceiling, not measured output power.
 - [apps_core.h](src/apps_core.h) defines timer phases and weekly schedule matching. [tools_ui_api.h](src/tools_ui_api.h) applies scheduled switches and handles power and timer commands. [features.h](src/features.h) handles night mode.
 
 ## Host tests
@@ -156,6 +157,7 @@ To check startup, timers, scheduling, live data parsing, rendering and storage w
 
 ```sh
 # After PlatformIO has installed ArduinoJson
+g++ -std=c++11 tests/reconnect.cpp -o /tmp/matrix-reconnect && /tmp/matrix-reconnect
 g++ -std=c++11 tests/startup.cpp -o /tmp/matrix-startup && /tmp/matrix-startup
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/apps.cpp -o /tmp/matrix-apps && /tmp/matrix-apps
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/arrivals.cpp -o /tmp/matrix-buses && /tmp/matrix-buses

@@ -62,26 +62,11 @@ struct Reply {
   }
 };
 Reply slots[2];
-uint32_t lastVisit=0;
-wifi_ps_type_t priorSleep=WIFI_PS_NONE;
-bool awake=false;
-void visit(){
-  lastVisit=millis();
-  if(awake)return;
-  priorSleep=WiFi.getSleep();
-  if(priorSleep!=WIFI_PS_NONE)WiFi.setSleep(false);
-  awake=true;
-}
 void tick(){
   const auto now=millis();
   for(auto &slot:slots)slot.tick(now);
-  if(awake && now-lastVisit>30000){
-    if(priorSleep!=WIFI_PS_NONE)WiFi.setSleep(priorSleep);
-    awake=false;
-  }
 }
 Reply *acquire(WebServer &http,size_t bytes=0){
-  visit();
   for(auto &slot:slots){
     if(slot.peer.fd()>=0)continue;
     if(bytes&&!slot.json.reserve(bytes))break;

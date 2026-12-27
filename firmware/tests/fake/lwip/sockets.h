@@ -19,7 +19,6 @@ struct WiFiClient {int socket=1;int fd(){return socket;} void stop(){socket=-1;}
 struct Server {WiFiClient client(){return WiFiClient{};} void send(int,const char*,const char*){}} server;
 namespace panel{constexpr int Width=32;struct Content{int mode=0;} current;}
 namespace updater{bool reboot=false;}
-namespace dashboard{void visit(){}}
 bool sleeping=false,dimmed=false;
-struct Matrix {Matrix* getGraphicObject(){return this;} void getBuffer(int,int,uint8_t*){}} matrix;
+struct Matrix {Matrix* getGraphicObject(){return this;} void getBuffer(int start,int count,uint8_t *data){assert(start==31 && count==32);data[0]=0x81;data[31]=0x3f;}} matrix;
 uint32_t millis(){return 100;}

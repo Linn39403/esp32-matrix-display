@@ -316,7 +316,7 @@ function extras(d){
   el('uptime').textContent=Math.floor(up/3600)+'h '+Math.floor(up/60%60)+'m'
   el('heap').textContent=Math.floor(mem/1024)+' KiB'
   el('signal').textContent=signal?signal+' dBm':'Offline'
-  el('build').textContent='ESP32-C3 · '+d.slot+' · Lowest free heap '+Math.floor(low/1024)+' KiB'
+  el('build').textContent='ESP32-C3'+(d.firmware?' v'+d.firmware:'')+' · '+d.slot+' · Lowest free heap '+Math.floor(low/1024)+' KiB'
   if(!init||!el('power').disabled){deviceOn=!!d.on;powerLabel();el('power').disabled=false}
   if(!init){
    el('auto').checked=!!d.schedule.enabled
@@ -447,7 +447,10 @@ async function poll(){
  info.textContent=(error||'')+(t?'  '+new Date(t*1000).toLocaleString():'')
  a.append(name,price,info);return a}))
  if(!d.rows.length)el('quotes').textContent='Add a ticker to get started.'
- }catch{el('status').textContent='Device unreachable · reconnecting…'}
+ }catch{
+  if(!waiting&&!document.hidden)el('status').textContent=
+   typeof studio!=='undefined'&&studio.recent?.()?'Status update delayed':'Device unreachable · reconnecting…'
+ }
  finally{
   polling=false
   if(!document.hidden)pollTimer=setTimeout(poll,5000)

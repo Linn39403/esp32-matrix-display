@@ -1,5 +1,15 @@
 #include "../src/mirror.h"
 int main(){
+ char payload[mirror::PayloadSize+1]={};
+ for(int app=0;app<7;app++){
+   panel::current.mode=app;
+   for(int power=0;power<3;power++){
+     sleeping=power==2;dimmed=power==1;
+     mirror::encode(payload);
+     assert(string(payload)==to_string(app)+to_string(power)+
+       (sleeping?string(64,'0'):"81"+string(60,'0')+"3f"));
+   }
+ }
  mirror::Viewer v{};
  constexpr size_t n=mirror::PacketSize;
  string a(n,'a'),b(n,'b'),c(n,'c');

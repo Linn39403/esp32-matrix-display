@@ -13,6 +13,7 @@
 #include "studio_ui.h"
 #include "startup_display.h"
 #include "dashboard_http.h"
+#include "reconnect.h"
 
 MD_Parola matrix(MD_MAX72XX::FC16_HW,4,6,5,4); // DIN, CLK, CS, modules
 constexpr uint16_t port=80;
@@ -91,7 +92,11 @@ void narrowChannel(wifi_interface_t iface){
   const auto result=esp_wifi_set_bandwidth(iface,WIFI_BW_HT20);
   if(result!=ESP_OK)Serial.printf("Wi-Fi bandwidth fallback: %d\n",int(result));
 }
+ReconnectGate reconnectGate;
 void joinStation(const char *ssid,const char *password){
+  reconnectGate.reset();
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   narrowChannel(WIFI_IF_STA);
   WiFi.begin(ssid,password);
 }
@@ -177,6 +182,19 @@ void state(){
   if(!reply)return;
   String &chunk=reply->json;
   chunk="{\"admin\":";chunk+=(admin()?"true":"false");
+  chunk+=",\"firmware\":\"1.1.1\",\"wifi\":{\"txLimitDbm\":";
+  int8_t power=0;
+  wifi_ps_type_t ps;
+  wifi_bandwidth_t bw;
+  if(esp_wifi_get_max_tx_power(&power)==ESP_OK)chunk+=String(power/4.0f,2);
+  else chunk+="null";
+  chunk+=",\"powerSave\":";
+  if(esp_wifi_get_ps(&ps)==ESP_OK)chunk+=(ps==WIFI_PS_NONE?"false":"true");
+  else chunk+="null";
+  chunk+=",\"widthMHz\":";
+  if(online() && esp_wifi_get_bandwidth(WIFI_IF_STA,&bw)==ESP_OK)chunk+=(bw==WIFI_BW_HT20?20:40);
+  else chunk+="null";
+  chunk+="}";
   extraState(chunk);
   buses::state(chunk);
   weather::state(chunk);apps::state(chunk);
@@ -336,6 +354,8 @@ void setup(){
   bootId=esp_random();
   Serial.println("Starting WiFi");
   WiFi.persistent(false);
+  // USB-powered display. Arduino reapplies this setting on STA_START.
+  WiFi.setSleep(false);
   WiFi.onEvent([](WiFiEvent_t event,WiFiEventInfo_t info){
     if(event==ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       Serial.printf("Station disconnect reason %u\n",info.wifi_sta_disconnected.reason);
@@ -370,6 +390,16 @@ void setup(){
   server.on("/",HTTP_GET,[]{dashboard::asset(server,"text/html; charset=utf-8",page,htmlGz,sizeof htmlGz);});
   server.on("/studio.js",HTTP_GET,[]{dashboard::asset(server,"application/javascript; charset=utf-8",studioScript,studioGz,sizeof studioGz);});
   server.on("/frames",HTTP_GET,mirror::open);
+  // Independent of the two streaming slots. Reply owns the encoded bytes.
+  server.on("/frame",HTTP_GET,[]{
+    auto *reply=dashboard::acquire(server,mirror::PayloadSize);
+    if(!reply)return;
+    char data[mirror::PayloadSize+1];
+    mirror::encode(data);
+    data[mirror::PayloadSize]=0;
+    reply->json=data;
+    reply->begin("text/plain",nullptr,reply->json.length(),false);
+  });
   server.on("/content",HTTP_GET,[]{
     auto *reply=dashboard::acquire(server,3000+2*(panel::current.bytes+panel::current.columns));
     if(reply){panel::encodeContent(reply->json);reply->finishJSON();}
@@ -391,9 +421,8 @@ void setup(){
   console::help();
 }
 void loop(){
-  static uint32_t retry=0;
   console::tick();
-  if(!testingWifi&&*cfg.ssid&&!online()&&millis()-retry>30000){retry=millis();WiFi.reconnect();}
+  if(reconnectGate.due(millis(),!testingWifi && *cfg.ssid && !online()))WiFi.reconnect();
   mirror::tick();
   dashboard::tick();
   server.handleClient();

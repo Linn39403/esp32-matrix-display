@@ -286,47 +286,87 @@ const studio=(()=>{
  // Never hydrate the editor or its undo stack from streamed pixels.
  const local=new Set(),feedLabel=el('feedLabel'),view=el('viewMode')
  let source=null,retry,watchdog,mirroring=false,paintId=0,failures=0
- const blank=new Uint8Array(32)
+ let probe=null,nextProbe=0,silenceSince=0,connectedAt=0,lastGood=-Infinity
+ let pending='',displayed='',snapshot=false
+ const blank=new Uint8Array(32),validFrame=/^[0-6][0-2][0-9a-f]{64}$/
+ const following=()=>mirroring&&!document.hidden&&!waiting
+ function stopProbe(){
+  if(probe)probe.abort()
+  probe=null
+ }
  function disconnect(){
-  clearTimeout(retry);retry=null;clearInterval(watchdog)
+  clearTimeout(retry);retry=null;clearInterval(watchdog);watchdog=null
   cancelAnimationFrame(paintId);paintId=0
+  stopProbe()
   if(source)source.close()
-  source=null
+  source=null;displayed='';lastGood=-Infinity
+ }
+ function present(){
+  paintId=0
+  if(!following())return
+  const label=(snapshot?'Snapshot':'Live')+
+    (+pending[0]!==kind?' · '+names[+pending[0]]:'')+
+    ['',' · Dimmed',' · Display off'][+pending[1]]
+  if(!snapshot&&!source)feedLabel.textContent='Reconnecting…'
+  else if(feedLabel.textContent!==label)feedLabel.textContent=label
+  if(displayed===pending)return
+  displayed=pending
+  draw(unpack(pending.slice(2)))
+ }
+ function showFrame(data,fromProbe){
+  pending=data;snapshot=fromProbe;lastGood=performance.now()
+  if(!paintId)paintId=requestAnimationFrame(present)
+ }
+ function reopen(stream,quick=false){
+  if(!stream||source!==stream)return
+  stream.close();source=null
+  if(!quick)feedLabel.textContent='Reconnecting…'
+  const delay=quick&&!failures?150:Math.min(10000,750*2**Math.min(4,failures))
+  failures++
+  retry=setTimeout(connect,delay+Math.random()*150)
+ }
+ async function recover(){
+  // One request at a time. A live event or a new view cancels this response.
+  const controller=probe=new AbortController(),stream=source
+  const timeout=setTimeout(()=>controller.abort(),1800)
+  try{
+   const r=await fetch('/frame',{cache:'no-store',signal:controller.signal})
+   if(!r.ok)return
+   const data=await r.text()
+   if(controller!==probe||controller.signal.aborted||!following()||!validFrame.test(data))return
+   showFrame(data,true)
+   // Once the separate request works, retire the blocked TCP connection.
+   if(performance.now()-connectedAt>2200)reopen(stream,true)
+  }catch{}finally{
+   clearTimeout(timeout)
+   if(controller===probe){
+    probe=null
+    nextProbe=performance.now()+Math.min(6000,1000*2**Math.min(3,Math.max(0,failures-1)))
+   }
+  }
+ }
+ function checkStream(){
+  if(!following())return
+  const now=performance.now()
+  if(now-silenceSince<2300)return
+  if(now-lastGood>2300)feedLabel.textContent=source?'Waiting for frames…':'Reconnecting…'
+  if(!probe&&now>=nextProbe)recover()
+  if(source&&now-Math.max(connectedAt,silenceSince)>4600)reopen(source)
  }
  function connect(){
-  if(!mirroring||source||document.hidden||waiting)return
+  if(!following()||source)return
   clearTimeout(retry);retry=null
+  connectedAt=performance.now()
+  if(!watchdog){
+   silenceSince=connectedAt;nextProbe=0
+   watchdog=setInterval(checkStream,250)
+  }
   const stream=source=new EventSource('/frames')
-  let lastSeen=performance.now(),pending='',displayed=''
-  function lost(){
-   if(source!==stream)return
-   disconnect()
-   // Hold the last frame and mark it stale. Back off if the board is busy.
-   feedLabel.textContent='Reconnecting…'
-   const delay=Math.min(10000,750*2**Math.min(4,failures++))
-   retry=setTimeout(connect,delay+Math.random()*200)
-  }
-  stream.onerror=lost
-  watchdog=setInterval(()=>{
-   if(source!==stream)return
-   const gap=performance.now()-lastSeen
-   if(gap>8500)lost()
-   else if(gap>3500)feedLabel.textContent='Waiting for frames…'
-  },750)
-  function present(){
-   paintId=0
-   if(source!==stream||!mirroring)return
-   const label=+pending[0]!==kind?'Live · '+names[+pending[0]]:
-    ['Live','Live · Dimmed','Live · Display off'][+pending[1]]
-   if(feedLabel.textContent!==label)feedLabel.textContent=label
-   if(displayed===pending)return
-   displayed=pending
-   draw(unpack(pending.slice(2)))
-  }
+  stream.onerror=()=>reopen(stream)
   stream.onmessage=e=>{
-   if(source!==stream||!mirroring||!/^[0-6][0-2][0-9a-f]{64}$/.test(e.data))return
-   lastSeen=performance.now();failures=0;pending=e.data
-   if(!paintId)paintId=requestAnimationFrame(present)
+   if(source!==stream||!following()||!validFrame.test(e.data))return
+   stopProbe();nextProbe=0;failures=0;silenceSince=performance.now()
+   showFrame(e.data,false)
   }
  }
  function setView(){
@@ -622,6 +662,6 @@ const studio=(()=>{
   }catch{font=null;el('liveMode').textContent='Editor unavailable · retrying'}
   finally{loading=false}
  }
- return {sync,suspend,connect}
+ return {sync,suspend,connect,recent:()=>performance.now()-lastGood<2300}
 })()
 )STUDIO";

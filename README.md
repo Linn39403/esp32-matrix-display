@@ -22,15 +22,17 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 
 **Optional V7.2 enclosure.** The prototype matrix measures 128.6 × 31.13 × 14.65 mm including solder joints. Check your module before printing. The case uses low-profile soldered leads, [four printed parts](CAD/V7.2/README.md) (front, rear, five-hole bracket and white diffuser), five M3 × 16 mm socket-head screws, four M3 nuts and one M3 threaded insert.
 
-## What's new in v1.1.0
+## What's new in v1.1.1
 
-**See what’s on the LEDs.** The dashboard now mirrors the board’s 32 × 8 pixels across all seven apps. When Weather switches from temperature to humidity, the browser follows. Stocks animates the ticker, price and daily change using the board’s reading style.
+**The dashboard can now catch up when the LEDs keep scrolling but the preview freezes.** After about 2.3 seconds without a live frame, the browser asks the ESP32 for a single image over a separate connection. **Snapshot** means you’re seeing that image. **Live** returns automatically when streaming resumes.
 
-- **Faster loading.** Gzip reduces the dashboard HTML and JavaScript from 56,351 to 19,894 bytes, a 65% reduction. The ESP32 sends page data in small chunks so the LEDs can keep moving during downloads.
-- **Smoother recovery.** The browser skips duplicate frames, catches up to the latest image after a delay and keeps the last frame visible while reconnecting. Hidden tabs pause their live feed and polling.
-- **Wi-Fi tuning.** The ESP32 uses a 20 MHz channel on 2.4 GHz and temporarily disables Wi-Fi power saving while you use the dashboard. It restores the previous setting after 30 seconds of inactivity.
+- **Wi-Fi selection.** When joining a network, the ESP32 scans all channels and prefers the strongest matching access point. This helps when multiple access points share a network name. The initial connection may take longer.
+- **Reconnect timing.** The Wi-Fi driver can recover from a brief interruption on its own. The firmware forces a retry only after 30 continuous seconds offline.
+- **Radio settings.** The USB-powered display keeps Wi-Fi power saving off, which can increase idle power use. The test board reported a 20 MHz channel width and a 20 dBm transmit power limit.
 
-In a headless browser test against an ESP32-C3, all **306 sampled frames** across seven apps matched the pixels sent by the board, with no reconnects. We moved the display closer to the router for this run. Weak Wi-Fi can still interrupt the live view.
+In a test with Bus Arrivals running on an ESP32-C3, we paused the stream in the browser. A fresh snapshot appeared after 2.39 seconds and live updates resumed after 2.72 seconds. Recovery time depends on Wi-Fi conditions.
+
+After [installing the update](#quick-start), reload any open dashboard tabs. Check **Device settings → System** for **v1.1.1**.
 
 ## Use the web dashboard
 
@@ -47,9 +49,11 @@ The ESP32 hosts the dashboard. You only need a browser on your phone or computer
 
 ### Live view and unsent edits
 
-**Live** follows the running app. Choose **Preview** or **Edit artwork** to try changes locally. Select **View live** to check the board without sending your draft. Use the app’s **Show**, **Send** or **Start** button when you want the display to change.
+**Live** mirrors the board’s 32 × 8 pixels across all seven apps. For example, when Weather switches from temperature to humidity, the preview follows. Choose **Preview** or **Edit artwork** to try changes locally. Select **View live** to check the board without sending your draft. Use the app’s **Show**, **Send** or **Start** button when you want the display to change.
 
-Up to two tabs can watch live at once. If you see **Waiting for frames…** or **Reconnecting…**, the last image may be stale. Close unused live views and check **Device settings → System** for Wi-Fi signal strength. The browser retries automatically.
+Up to two tabs can watch live at once. Hidden tabs stop polling and release their stream. Gzip reduces the v1.1.1 dashboard HTML and JavaScript from 58,067 to 20,459 bytes. The ESP32 sends the files in small chunks so the LEDs can keep moving during downloads.
+
+If you see **Waiting for frames…** or **Reconnecting…**, the last image may be stale. A full Wi-Fi outage blocks both live frames and snapshots. Close unused live views and check **Device settings → System** for Wi-Fi signal strength. The browser retries automatically.
 
 **If the page won’t open**, check that the address starts with `http://` and that your network allows devices to reach each other. Use a trusted network because the dashboard has no login.
 

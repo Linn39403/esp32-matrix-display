@@ -5,7 +5,8 @@
 // frames. A slow viewer skips ahead once the partial message is complete.
 namespace mirror {
 constexpr size_t Width=panel::Width;
-constexpr size_t PacketSize=5+2+2*Width+2;
+constexpr size_t PayloadSize=2+2*Width;
+constexpr size_t PacketSize=5+PayloadSize+2;
 struct Viewer {
   WiFiClient client;
   uint32_t sent=0,progress=0;
@@ -36,8 +37,19 @@ struct Viewer {
 Viewer viewers[2];
 uint32_t checked=0;
 
+// The snapshot and live stream use the same 66 bytes, without a terminator.
+void encode(char *out){
+  uint8_t frame[Width]={};
+  if(!sleeping)matrix.getGraphicObject()->getBuffer(Width-1,Width,frame);
+  out[0]='0'+panel::current.mode;out[1]=sleeping?'2':dimmed?'1':'0';
+  static const char hex[]="0123456789abcdef";
+  for(size_t i=0;i<Width;i++){
+    out[2+i*2]=hex[frame[i]>>4];
+    out[3+i*2]=hex[frame[i]&15];
+  }
+}
+
 void open(){
-  dashboard::visit();
   for(auto &v:viewers){
     if(v.client.fd()>=0)continue;
     v.client=server.client();
@@ -65,16 +77,8 @@ void tick(){
     needed=true;
   }
   if(!needed)return;
-  dashboard::visit();
-  uint8_t frame[Width]={};
-  if(!sleeping)matrix.getGraphicObject()->getBuffer(Width-1,Width,frame);
   char msg[PacketSize]={'d','a','t','a',':'};
-  msg[5]='0'+panel::current.mode;msg[6]=sleeping?'2':dimmed?'1':'0';
-  static const char hex[]="0123456789abcdef";
-  for(size_t i=0;i<Width;i++){
-    msg[7+i*2]=hex[frame[i]>>4];
-    msg[8+i*2]=hex[frame[i]&15];
-  }
+  encode(msg+5);
   msg[PacketSize-2]=msg[PacketSize-1]='\n';
   for(auto &v:viewers)if(v.client.fd()>=0)v.push(msg,now);
 }
