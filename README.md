@@ -7,43 +7,54 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
   <em>Bus arrivals in Singapore on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
 </p>
 
-[Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+[Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+
+## Use the web dashboard
+
+The ESP32 hosts the dashboard. You only need a browser on your phone or computer. If the matrix says **USB SETUP**, [connect the board to Wi-Fi first](#usb-setup-on-a-new-board).
+
+1. **Find the address.** When the board connects to Wi-Fi, the matrix scrolls its IP address and port. If you missed it, send `STATUS` over USB at **115200 baud**.
+2. **Open the dashboard.** Connect your phone or computer to the same Wi-Fi network as the ESP32. If the matrix shows `192.168.1.3:80`, enter `http://192.168.1.3:80/` in the browser’s address bar. Replace the example IP with your board’s address.
+3. **Try a message.** In **Matrix studio**, select **Free text**, type `HELLO` in **Message** and choose **Scroll left** under **Effect**. Check the preview, then select **Send text**. When you see **On device · Free text**, you can close the browser.
+4. **Adjust the LEDs.** Expand **Device settings → LED display**, adjust **Scroll speed** and **Brightness**, then select **Apply display**.
+
+**If the page won’t open**, check that the address starts with `http://` and that your network allows devices to reach each other. Use a trusted network because the dashboard has no login.
 
 ## Seven apps on one matrix
 
-In **Matrix studio**, each tab shows only the controls for that app. The **On device** label tells you what’s playing. You can preview a change without interrupting the matrix, then use the app’s **Send**, **Show** or **Start** button to put it on the display.
+In **Matrix studio**, switching tabs changes the preview. **On device** shows what’s running on the LEDs. Use the new app’s **Show**, **Send** or **Start** button to switch the display.
 
 The previews below use sample data. The Stocks app shows the ticker, price and daily change in **Pause & read** mode.
 
 <table>
-  <tr><th width="46%">Matrix preview</th><th>App controls</th></tr>
+  <tr><th width="46%">Matrix preview</th><th>How to use each app</th></tr>
   <tr>
     <td><img src="docs/apps/stocks.gif" alt="AAPL at $225.48, up 1.26%, followed by NVDA at $138.72, down 0.84%" width="400"></td>
-    <td><strong>Stocks</strong><br>Build and reorder a watchlist of up to 300 USD tickers. Set the refresh interval and read the symbol, price and daily change with <strong>Pause &amp; read</strong> or <strong>Continuous scroll</strong>.</td>
+    <td><strong>Stocks</strong><br>Under <strong>Watchlist</strong>, enter <code>AAPL, NVDA</code> and select <strong>Add ticker</strong>. Set the refresh interval and select <strong>Save watchlist</strong>, then <strong>Show stocks</strong>. You can reorder up to 300 USD tickers. Under <strong>Reading style</strong>, choose <strong>Pause &amp; read</strong> or <strong>Continuous scroll</strong> and select <strong>Apply style</strong>.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/free-text.gif" alt="HELLO, a heart and ESP32 scrolling to the left" width="400"></td>
-    <td><strong>Free text</strong><br>Write up to 200 characters, insert symbols and preview left or right scrolling, bounce, blink or still text.</td>
+    <td><strong>Free text</strong><br>Enter up to 200 characters and optionally insert symbols. Choose a scroll direction, bounce, blink or still, then select <strong>Send text</strong>. Long messages need a moving effect.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/pixel-art.gif" alt="Drawing a pulse line on either side of a heart" width="400"></td>
-    <td><strong>Pixel art</strong><br>Draw and erase on a 32 × 8 grid. Start from a built-in icon, undo a stroke, mirror the image or add motion.</td>
+    <td><strong>Pixel art</strong><br>Tap or drag on the 32 × 8 preview to draw. Start on a lit pixel to erase. You can use a preset, undo a stroke, mirror the image or add motion. Select <strong>Send artwork</strong>.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/bus-arrivals.gif" alt="A bus icon and service number followed by the wait in minutes or ARR" width="400"></td>
-    <td><strong>Bus arrivals</strong><br>Enter a five-digit Singapore bus stop code. Pick individual services or <strong>Select all</strong>. The matrix cycles through the next arrivals and the dashboard shows up to three estimates per service.</td>
+    <td><strong>Bus arrivals</strong><br>Enter a five-digit Singapore stop code and select <strong>Show buses</strong> to load all services. To filter, select <strong>Clear</strong>, tick the services you want and select <strong>Show buses</strong> again. To restore every service, choose <strong>Select all</strong> and then <strong>Show buses</strong>. The table shows up to three arrivals per service.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/weather.gif" alt="Temperature, cloud cover, humidity and chance of rain" width="400"></td>
-    <td><strong>Weather</strong><br>Choose from 47 Singapore areas. See temperature in °C, conditions, humidity and the hourly chance of rain.</td>
+    <td><strong>Weather</strong><br>Choose one of 47 Singapore areas under <strong>Forecast area</strong> and select <strong>Show weather</strong>. The matrix cycles through temperature in °C, conditions, humidity and the hourly chance of rain.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/pomodoro.gif" alt="The last five seconds of focus time followed by a five-minute break" width="400"></td>
-    <td><strong>Pomodoro</strong><br>Set focus time, break time and rounds. Pause, resume, skip a phase or reset. The default is four 25-minute rounds with five-minute breaks.</td>
+    <td><strong>Pomodoro</strong><br>Set focus time, break time and rounds, then select <strong>Start focus</strong>. The default is four 25-minute rounds with five-minute breaks. You can pause, resume, skip a phase or reset.</td>
   </tr>
   <tr>
     <td><img src="docs/apps/countdown.gif" alt="An eight-second timer counting down to DONE" width="400"></td>
-    <td><strong>Countdown</strong><br>Start a duration timer up to 99:59:59 or count down to a date and time in Singapore.</td>
+    <td><strong>Countdown</strong><br>Choose <strong>Duration</strong>, set up to 99:59:59 and select <strong>Start timer</strong>. For an event, choose <strong>Date and time</strong>, enter the target in Singapore time and select <strong>Show countdown</strong>.</td>
   </tr>
 </table>
 
@@ -113,15 +124,11 @@ A freshly flashed board with no saved Wi-Fi settings scrolls **USB SETUP**. Leav
 2. Type `WIFI` and press Enter. Wait for each prompt before sending the next line.
 3. Enter your **2.4 GHz network name (SSID)**, then your **Wi-Fi password**, pressing Enter after each.
 4. Send `SAVE`. The board tests the connection for up to 30 seconds and saves the credentials only after it gets an IP address.
-5. Open the HTTP address shown on the matrix from a device on the same network. Send `STATUS` over USB to see the address again.
+5. [Open the web dashboard](#use-the-web-dashboard) using the address shown on the matrix or printed in the terminal.
 
 If you prefer a guided setup, close the serial terminal and run `python3 wifi_setup.py /dev/ttyUSB0` from the firmware directory with `pyserial` installed. The [firmware guide](firmware/README.md#wi-fi-and-recovery) covers both methods and recovery.
 
 On later boots, the matrix scrolls the home-network IP address and port once, then resumes the saved app. If Wi-Fi takes longer than eight seconds, the app starts offline and the matrix shows the address when it connects.
-
-Try **Free text** first. Type `ESP32`, choose a scrolling effect and select **Send text**. You can close the browser once the message is saved.
-
-Use a trusted network. The local HTTP dashboard has no login.
 
 ## Enclosure
 
