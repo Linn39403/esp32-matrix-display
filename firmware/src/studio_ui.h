@@ -80,13 +80,14 @@ const studio=(()=>{
   return Array.from(s).flatMap((c,i)=>[...(i?[0]:[]),...(/^[0-9]$/.test(c)?busDigits[+c]:glyph(c))])
  }
  function busPreview(){
-  const saved=active===3&&stop.value===busStop
+  const saved=active===3&&(mirroring||stop.value===busStop)
+  const filter=mirroring?(savedServices==='*'?null:new Set(savedServices.split(','))):chosen
   busPicker()
-  const rows=saved?busRows.filter(row=>chosen===null||chosen.has(row[0])):[]
+  const rows=saved?busRows.filter(row=>filter===null||filter.has(row[0])):[]
   el('play').hidden=true
   el('caption').textContent=saved?'Stop '+busStop+' · '+busStatus:
     /^\d{5}$/.test(stop.value)?'Show buses to load arrivals.':'Enter a five-digit stop code.'
-  if(saved&&busRows.length&&!rows.length)el('caption').textContent=chosen?.size?'No matching services right now.':'Choose a service to preview.'
+  if(saved&&busRows.length&&!rows.length)el('caption').textContent=filter?.size?'No matching services right now.':'Choose a service to preview.'
   el('arrivalTable').hidden=!rows.length
   el('arrivals').replaceChildren(...rows.map(row=>{
    const tr=document.createElement('tr')
@@ -97,6 +98,7 @@ const studio=(()=>{
    })
    return tr
   }))
+  if(mirroring)return
   function cycle(){
    if(!rows.length){
     const code=/^\d{5}$/.test(stop.value)?stop.value:'BUS'
@@ -165,7 +167,8 @@ const studio=(()=>{
   }
   return Array.from({length:32},(_,x)=>effect===4&&t%2?0:(data[x-start]||0))
  }
- function paint(cols){
+ function paint(cols){if(!mirroring)draw(cols)}
+ function draw(cols){
   ctx.clearRect(0,0,1024,256)
   for(let x=0;x<32;x++)for(let y=0;y<8;y++){
    const on=cols[x]&(1<<y)
@@ -177,7 +180,7 @@ const studio=(()=>{
    ctx.fill()
   }
   ctx.shadowBlur=0
-  if(kind===2&&led.matches(':focus-visible')){
+  if(!mirroring&&kind===2&&led.matches(':focus-visible')){
    ctx.strokeStyle='#c5deff';ctx.lineWidth=2
    ctx.strokeRect(cursor[0]*32+1,cursor[1]*32+1,30,30)
   }
@@ -197,13 +200,14 @@ const studio=(()=>{
  }
  function updateWeather(){
   const w=appState?.weather
-  const current=active===4&&w&&w.area===+el('area').value
+  const current=active===4&&w&&(mirroring||w.area===+el('area').value)
   const good=current&&w.time
   el('temp').textContent=good?w.temp.toFixed(1)+'°C':'—'
   el('rh').textContent=good?w.humidity+'%':'—'
   el('rain').textContent=good&&w.rain>=0?w.rain+'%':'—'
   el('weatherStatus').textContent=good?w.condition+' · '+sgtInput(w.time).slice(11)+' SGT · '+w.status:current?w.status||'Loading…':'Choose Show weather to load this area.'
-  el('caption').textContent=el('area').selectedOptions[0]?.textContent||'Singapore'
+  el('caption').textContent=el('area').options[mirroring?w.area:el('area').selectedIndex]?.textContent||'Singapore'
+  if(mirroring)return
   const pages=good?[w.temp.toFixed(1)+'C',w.condition,'RH '+w.humidity+'%',...(w.rain<0?[]:['Rain '+w.rain+'%'])]:['SG']
   let i=0
   function next(){
@@ -224,7 +228,7 @@ const studio=(()=>{
   const t=appState?.timers
   if(!t)return
   const pom=kind===5,event=!pom&&el('countType').value==='event'
-  const on=active===kind
+  const on=active===kind&&!local.has(kind)
   const fixed=on&&!pom&&!!t[4]
   const phase=on?(pom?t[5]:t[8]):0
   const running=phase===1,paused=phase===2
@@ -278,13 +282,130 @@ const studio=(()=>{
  el('toggleTimer').onclick=()=>timerCommand(el('toggleTimer').textContent==='Pause'?'pause':'resume')
  el('skip').onclick=()=>timerCommand('skip')
  el('resetTimer').onclick=()=>timerCommand('reset')
+ // Local edits own the canvas until sent or the user asks to view the board.
+ // Never hydrate the editor or its undo stack from streamed pixels.
+ const local=new Set(),feedLabel=el('feedLabel'),view=el('viewMode')
+ let source=null,retry,watchdog,mirroring=false,paintId=0,failures=0
+ const blank=new Uint8Array(32)
+ function disconnect(){
+  clearTimeout(retry);retry=null;clearInterval(watchdog)
+  cancelAnimationFrame(paintId);paintId=0
+  if(source)source.close()
+  source=null
+ }
+ function connect(){
+  if(!mirroring||source||document.hidden||waiting)return
+  clearTimeout(retry);retry=null
+  const stream=source=new EventSource('/frames')
+  let lastSeen=performance.now(),pending='',displayed=''
+  function lost(){
+   if(source!==stream)return
+   disconnect()
+   // Hold the last frame and mark it stale. Back off if the board is busy.
+   feedLabel.textContent='Reconnecting…'
+   const delay=Math.min(10000,750*2**Math.min(4,failures++))
+   retry=setTimeout(connect,delay+Math.random()*200)
+  }
+  stream.onerror=lost
+  watchdog=setInterval(()=>{
+   if(source!==stream)return
+   const gap=performance.now()-lastSeen
+   if(gap>8500)lost()
+   else if(gap>3500)feedLabel.textContent='Waiting for frames…'
+  },750)
+  function present(){
+   paintId=0
+   if(source!==stream||!mirroring)return
+   const label=+pending[0]!==kind?'Live · '+names[+pending[0]]:
+    ['Live','Live · Dimmed','Live · Display off'][+pending[1]]
+   if(feedLabel.textContent!==label)feedLabel.textContent=label
+   if(displayed===pending)return
+   displayed=pending
+   draw(unpack(pending.slice(2)))
+  }
+  stream.onmessage=e=>{
+   if(source!==stream||!mirroring||!/^[0-6][0-2][0-9a-f]{64}$/.test(e.data))return
+   lastSeen=performance.now();failures=0;pending=e.data
+   if(!paintId)paintId=requestAnimationFrame(present)
+  }
+ }
+ function setView(){
+  const follow=kind===active&&!local.has(kind)&&'EventSource' in window
+  view.hidden=kind!==active||!('EventSource' in window)
+  view.textContent=follow?(kind===2?'Edit artwork':'Preview'):'View live'
+  if(!follow){
+   disconnect()
+   failures=0;feedLabel.textContent='Preview'
+  }else if(!mirroring||!source&&!retry){
+   feedLabel.textContent='Connecting…';draw(blank)
+  }
+  mirroring=follow
+  el('caption').hidden=follow&&(kind===1||kind===2)
+  if(follow&&!source&&!retry)connect()
+ }
+ view.onclick=()=>{
+  if(mirroring)local.add(kind)
+  else local.delete(kind)
+  paused=kind===2&&local.has(kind)&&!!effects[2]
+  refresh()
+ }
+ function suspend(){
+  disconnect()
+  if(mirroring){feedLabel.textContent='Connecting…';draw(blank)}
+ }
+ document.addEventListener('visibilitychange',()=>document.hidden?suspend():connect())
+ window.addEventListener('pagehide',suspend)
+ window.addEventListener('pageshow',connect)
+ // Inactive Stocks uses a local animation of saved quotes. Live Stocks
+ // always comes from Parola's buffer, including errors and transitions.
+ function stockPreview(){
+  const speed=Number(el('speed').value),ms=135-10*speed
+  const separated=+el('mode').value
+  const glyphs={'.':[64],'^':[4,2,127,2,4],'~':[16,32,127,32,16]}
+  const stockText=s=>Array.from(s).flatMap((c,i)=>[...(i?[0]:[]),...(glyphs[c]||busText(c))])
+  let index=0,panels=[],phase=0,hasPrice=false
+  function next(){
+   if(!panels.length){
+    const rows=appState.rows
+    const [symbol,price,change,,error]=rows.length?rows[index++%rows.length]:['Add ticker']
+    phase=0;hasPrice=!!price&&!error
+    const labels=[symbol]
+    if(error)labels.push(error)
+    else if(price){
+     const usd='$'+price.toFixed(2)
+     labels.push(separated&&stockText(usd).length>32?usd.slice(1):usd)
+     if(Number.isFinite(change))labels.push((change>0?'^':change<0?'~':'=')+Math.abs(change).toFixed(2)+'%')
+    }
+    panels=separated?labels:[labels.join(' ')]
+   }
+   const label=panels.shift(),cols=stockText(label)
+   const hold=(phase++===1&&hasPrice?2400:1850)+(5-speed)*160
+   const moving=!separated||cols.length>32
+   let t=0
+   function step(){
+    paint(frame(cols,moving?1:0,t++))
+    if(moving&&t<32+cols.length)timer=setTimeout(step,ms)
+    else timer=setTimeout(next,moving?ms:hold)
+   }
+   step()
+  }
+  next()
+ }
+ el('mode').addEventListener('change',()=>{if(!kind&&font)preview()})
+ el('speed').addEventListener('input',()=>{if(font&&!mirroring)preview()})
  function preview(){
   clearTimeout(timer)
+  setView()
   if(kind>=4){
    el('play').hidden=true
    return kind===4?updateWeather():updateTimer()
   }
   if(kind===3)return busPreview()
+  if(mirroring||kind===0){
+   el('play').hidden=true
+   if(!mirroring)stockPreview()
+   return
+  }
   const src=kind===2?picture:strip,fx=effects[kind]
   el('play').hidden=!fx
   el('play').textContent=paused?'Play preview':'Pause preview'
@@ -309,7 +430,6 @@ const studio=(()=>{
   }
   const size=Array.from(note.value).length
   if(kind===1)strip=size>200?[]:note.value===savedText?savedStrip:raster(note.value)
-  if(!kind)strip=raster(quote||'ESP32')
   const long=kind===1&&strip.length>32
   if(long&&[0,4].includes(effects[1]))effects[1]=1
   for(const option of motion.options)option.disabled=long&&[0,4].includes(+option.value)||kind===2&&+option.value===3
@@ -317,13 +437,13 @@ const studio=(()=>{
   el('chars').textContent=size+' / 200'
   el('fit').textContent=kind===2?'Select a preset or draw your own.':size>200?'Shorten the message to 200 characters.':
    (long?'Long messages need a moving effect. ':'')+(/[^ -~]/.test(note.value)?'Check symbols and other scripts in the preview.':'')
-  el('caption').textContent=['32 × 8 · '+(quote?'First symbol preview':'Example display'), '32 × 8 · '+strip.length+' columns', '32 × 8 · '+picture.reduce((n,c)=>n+c.toString(2).split('1').length-1,0)+' lit'][kind]
+  el('caption').textContent=['32 × 8 · Watchlist', '32 × 8 · '+strip.length+' columns', '32 × 8 · '+picture.reduce((n,c)=>n+c.toString(2).split('1').length-1,0)+' lit'][kind]
   el('show').disabled=sending||waiting||(kind===1?size>200||!strip.some(Boolean):kind===2&&!picture.some(Boolean))
   el('undo').disabled=!history.length
   preview()
  }
  function change(){
-  revision++
+  local.add(kind);revision++
   el('sent').textContent=kind>=5?'Start to apply the new settings.':'Preview only. Send to update the display.'
   paused=kind===2&&!!effects[2]
   refresh()
@@ -415,7 +535,7 @@ const studio=(()=>{
   else{
    const i=+(e.key==='ArrowDown'||e.key==='ArrowUp')
    cursor[i]=Math.min(i?7:31,Math.max(0,cursor[i]+(['ArrowUp','ArrowLeft'].includes(e.key)?-1:1)))
-   paused=true;preview()
+   local.add(kind);paused=true;preview()
   }
  }
  function badge(){el('liveMode').textContent='On device · '+names[active]}
@@ -447,6 +567,7 @@ const studio=(()=>{
   sending=true;el('show').disabled=true
   const ok=await post('content',body,'sent')
   if(ok){
+   if(revision===stamp)local.delete(mode)
    if(mode===3){
     const nextStop=body.get('stop')
     if(active!==3||busStop!==nextStop){busRows=[];busStatus='Loading';service=0}
@@ -466,10 +587,12 @@ const studio=(()=>{
  async function sync(d){
   const first=d.rows[0]?.[0]||''
   if(!sending&&!actionPending){
-   const update=active!==d.active||JSON.stringify(appState?.weather)!==JSON.stringify(d.weather)
+   const switched=active!==d.active
+   const update=switched||JSON.stringify(appState?.weather)!==JSON.stringify(d.weather)
    appState=d;received=performance.now()
    active=d.active;badge()
-   if(font&&(kind>=5||kind===4&&update))refresh()
+   if(font&&switched&&mirroring)select(active)
+   else if(font&&(switched||kind>=5||kind===4&&update))refresh()
    const rows=d.buses||[],code=d.stop||'',status=d.busStatus||''
    const selected=d.services||'*'
    if(code!==busStop||selected!==savedServices||status!==busStatus||JSON.stringify(rows)!==JSON.stringify(busRows)){
@@ -499,6 +622,6 @@ const studio=(()=>{
   }catch{font=null;el('liveMode').textContent='Editor unavailable · retrying'}
   finally{loading=false}
  }
- return {sync}
+ return {sync,suspend,connect}
 })()
 )STUDIO";

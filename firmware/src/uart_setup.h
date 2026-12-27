@@ -32,7 +32,7 @@ void cancel(const char *reason){
   if(restore){
     WiFi.disconnect(false,false);
     WiFi.setAutoReconnect(true);
-    if(*cfg.ssid)WiFi.begin(cfg.ssid,cfg.pass);
+    if(*cfg.ssid)joinStation(cfg.ssid,cfg.pass);
     else WiFi.mode(WIFI_AP);
   }
 }
@@ -100,7 +100,7 @@ void tick(){
   if(millis()-since>=30000)return cancel("Wi-Fi failed. Settings unchanged. Type WIFI to retry.");
   // Require the old association to end before accepting an address.
   if(stage==Disconnecting && !online() && millis()-since>=300){
-    WiFi.begin(name,key);stage=Connecting;
+    joinStation(name,key);stage=Connecting;
   }else if(stage==Connecting && online() && uint32_t(WiFi.localIP()) && WiFi.SSID()==name){
     draft=cfg;
     memcpy(draft.ssid,name,sizeof name);memcpy(draft.pass,key,sizeof key);

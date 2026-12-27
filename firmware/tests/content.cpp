@@ -128,8 +128,8 @@ int main(){
  panel::current=panel::Content{};panel::load();
  assert(panel::current.apps.target==2147483647 && panel::current.apps.duration==30 && selection.includes("63M"));
  server.args={{"active","0"}};panel::saveContent();assert(server.code==200);
- panel::readContent();cout<<server.output<<endl;
+ {String out;panel::encodeContent(out);cout<<out<<endl;}
  server.args={{"active","1"},{"effect","1"},{"strip",String(4096,'f')},{"message",String(1600,'a')}};
  panel::saveContent();assert(server.code==200);
- panel::readContent();cout<<server.output<<endl;
+ {String out;panel::encodeContent(out);cout<<out<<endl;}
 }

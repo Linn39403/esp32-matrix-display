@@ -7,7 +7,17 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
   <em>Bus arrivals in Singapore on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
 </p>
 
-[Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+[Download firmware](https://github.com/Linn39403/esp32-matrix-display/releases/latest) · [Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+
+## What's new in v1.1.0
+
+**See what’s on the LEDs.** The dashboard now mirrors the board’s 32 × 8 pixels across all seven apps. When Weather switches from temperature to humidity, the browser follows. Stocks animates the ticker, price and daily change using the board’s reading style.
+
+- **Faster loading.** Gzip reduces the dashboard HTML and JavaScript from 56,351 to 19,894 bytes, a 65% reduction. The ESP32 sends page data in small chunks so the LEDs can keep moving during downloads.
+- **Smoother recovery.** The browser skips duplicate frames, catches up to the latest image after a delay and keeps the last frame visible while reconnecting. Hidden tabs pause their live feed and polling.
+- **Wi-Fi tuning.** The ESP32 uses a 20 MHz channel on 2.4 GHz and temporarily disables Wi-Fi power saving while you use the dashboard. It restores the previous setting after 30 seconds of inactivity.
+
+In a headless browser test against an ESP32-C3, all **306 sampled frames** across seven apps matched the pixels sent by the board, with no reconnects. We moved the display closer to the router for this run. Weak Wi-Fi can still interrupt the live view.
 
 ## Use the web dashboard
 
@@ -21,6 +31,12 @@ The ESP32 hosts the dashboard. You only need a browser on your phone or computer
 ![ESP32 web dashboard showing all seven Matrix studio tabs, the HELLO preview, the Scroll left effect and the Send text button](docs/dashboard.png)
 
 *The dashboard previews HELLO while the matrix still shows Weather. Select **Send text** to put the message on the LEDs.*
+
+### Live view and unsent edits
+
+**Live** follows the running app. Choose **Preview** or **Edit artwork** to try changes locally. Select **View live** to check the board without sending your draft. Use the app’s **Show**, **Send** or **Start** button when you want the display to change.
+
+Up to two tabs can watch live at once. If you see **Waiting for frames…** or **Reconnecting…**, the last image may be stale. Close unused live views and check **Device settings → System** for Wi-Fi signal strength. The browser retries automatically.
 
 **If the page won’t open**, check that the address starts with `http://` and that your network allows devices to reach each other. Use a trusted network because the dashboard has no login.
 
@@ -110,6 +126,15 @@ Disconnect USB before wiring. Use the header marked **IN** on the matrix. The pi
 The prototype uses direct wiring and low brightness. The [MAX7219 data sheet, page 3](https://www.analog.com/media/en/technical-documentation/data-sheets/max7219-max7221.pdf) specifies a 3.5 V minimum logic high at 5 V. The C3's 3.3 V signals fall below that guarantee. For a build that meets the input specification, translate DIN, CS and CLK to 5 V. Check the display current against your power budget and follow the [DevKit power and pin guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html).
 
 ## Quick start
+
+The [latest release](https://github.com/Linn39403/esp32-matrix-display/releases/latest) includes ready-to-flash firmware, the V7.2 CAD ZIP and a **FLASHING.md** guide. Choose the file for your board.
+
+| Board | File | Installation |
+| --- | --- | --- |
+| New ESP32-C3-DevKitM-1 with 4 MB flash, revision 0.2 or later | `*-factory.bin` | Flash over USB at `0x0`, then follow [USB SETUP](#usb-setup-on-a-new-board). **This erases all settings.** |
+| Display already running a compatible release | `*-ota.tape` | Open **Device settings → System → Wireless firmware update**. Install the signed update, wait for restart and reload the dashboard. Saved settings are preserved. |
+
+### Build from source
 
 Install PlatformIO Core and connect the ESP32-C3 with a USB data cable. From the repository root, run the following commands. Replace `/dev/ttyUSB0` with the port reported by `pio device list`, such as `COM5` on Windows.
 

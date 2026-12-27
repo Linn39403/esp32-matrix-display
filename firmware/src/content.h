@@ -23,38 +23,29 @@ void hex(String &out,const uint8_t *p,size_t n){
   static const char digits[]="0123456789abcdef";
   for(size_t i=0;i<n;i++){out+=digits[p[i]>>4];out+=digits[p[i]&15];}
 }
-void readContent(){
-  server.sendHeader("Cache-Control","no-store");
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200,"application/json","");
-  String s;
-  s.reserve(1800);
+void encodeContent(String &s){
   s="{\"active\":";s+=int(current.mode);
   s+=",\"textFx\":";s+=int(current.textEffect);
   s+=",\"artFx\":";s+=int(current.artEffect);
   s+=",\"picture\":\"";hex(s,current.picture,Width);
-  s+="\",\"message\":\"";server.sendContent(s);
-  s="";hex(s,current.message,current.bytes);s+="\",\"strip\":\"";server.sendContent(s);
-  for(size_t i=0;i<current.columns;i+=512){
-    s="";hex(s,current.strip+i,std::min<size_t>(512,current.columns-i));server.sendContent(s);
-  }
+  s+="\",\"message\":\"";hex(s,current.message,current.bytes);s+="\",\"strip\":\"";
+  hex(s,current.strip,current.columns);
   // Get glyphs from the installed MAX72xx font so punctuation and case
   // render consistently without downloading a web font.
-  s="\",\"font\":[";
+  s+="\",\"font\":[";
   uint8_t glyph[8];
   for(int c=32;c<=126;c++){
     if(c>32)s+=',';
     s+='"';
     uint8_t n=matrix.getGraphicObject()->getChar(c,sizeof glyph,glyph);
     hex(s,glyph,n);s+='"';
-    if(s.length()>1000){server.sendContent(s);s="";}
   }
   s+="],\"areas\":[";
   for(int i=0;i<apps::AreaCount;i++){
     if(i)s+=',';
     s+='"';s+=weather::areas[i].name;s+='"';
   }
-  s+="]}";server.sendContent(s);server.sendContent("");
+  s+="]}";
 }
 int option(const char *name,int limit){
   String v=server.arg(name);

@@ -1,6 +1,6 @@
 static const char page[] PROGMEM = R"HTML(<!doctype html>
 <html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Matrix display</title>
+<title>Matrix display</title><link rel=icon href="data:,">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0c101c;color:#f1f4ff;font:16px system-ui}main{max-width:840px;margin:auto;padding:30px 16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}h2{font-size:18px;margin:0 0 16px}small,p,label{color:#aab5d0;font-size:14px;line-height:1.6}section{background:#161d30;border:1px solid #2b354e;border-radius:18px;padding:20px;margin:16px 0}input,button{border:1px solid #404d6a;padding:12px;border-radius:10px;background:#0f1526;color:inherit;font:inherit;min-width:0}input{flex:1;width:100%}button{cursor:pointer;background:#98b6ff;color:#101939;font-weight:650}button:disabled{opacity:.45}b,.up{color:#98b6ff}.down,#msg{color:#ff998c}#chips button{font:14px monospace;color:#f1f4ff;background:#252f4b;padding:8px;margin:5px 5px 0 0}#chips{margin:10px 0 20px}article{display:grid;grid-template-columns:1fr auto;gap:5px;padding:14px 0;border-top:1px solid #303b56;font:16px monospace}article span{text-align:right}article small{grid-column:1/-1}summary{cursor:pointer}label{display:block;margin:12px 0}#rate{max-width:108px}#msg{overflow-wrap:anywhere}
 
@@ -118,7 +118,7 @@ section{scroll-margin:16px}#system details{padding:14px 0;border-bottom:1px soli
 </div>
 <div class=desk><div class=previewPane>
 <div class=bezel><canvas id=matrix width=1024 height=256 aria-label="32 by 8 LED preview"></canvas></div>
-<div class="row between under"><small id=caption>32 × 8 LED preview</small><button class=minor id=play hidden>Pause preview</button></div>
+<div class="row between under"><div class=row><small id=feedLabel>Preview</small><small id=caption>32 × 8 LED preview</small></div><button class=minor id=viewMode hidden>Preview</button><button class=minor id=play hidden>Pause preview</button></div>
 <div id=timerPanel hidden>
 <progress id=progress value=0 max=100 aria-label="Timer progress"></progress>
 <div class=row id=timerActions><button class=minor id=toggleTimer>Pause</button><button class=minor id=skip>Skip phase</button><button class=minor id=resetTimer>Reset</button></div>
@@ -348,7 +348,7 @@ async function restartOrUpdate(path,body,id){
  const before=boot,msg=el(id)
  const busyButtons=['show','power','saveRules','apply','applyStyle','wifiSave','save','setNight','install','restart'].map(el)
  const oldStates=busyButtons.map(b=>b.disabled)
- waiting=true
+ waiting=true;if(typeof studio!=='undefined')studio.suspend()
  busyButtons.forEach(b=>b.disabled=true)
  msg.textContent=path==='restart'?'Requesting restart…':'Uploading firmware…'
  try{
@@ -369,7 +369,7 @@ async function restartOrUpdate(path,body,id){
   }
   msg.textContent='Restart not confirmed. Check the address on the display or send STATUS over USB.'
  }catch{msg.textContent='Connection lost. Check the device before trying again.'}
- finally{waiting=false;busyButtons.forEach((b,i)=>b.disabled=oldStates[i])}
+ finally{waiting=false;if(typeof studio!=='undefined')studio.connect();busyButtons.forEach((b,i)=>b.disabled=oldStates[i])}
 }
 el('restart').onclick=()=>{
  if(!init||waiting||!confirm('Restart the display? Saved settings will be kept. Unsaved edits will be lost.'))return
@@ -417,11 +417,19 @@ function append(){
 }
 el('add').onsubmit=e=>{e.preventDefault();append()}
 el('editor').oninput=()=>el('msg').textContent='Unsaved changes'
+let pollTimer,polling=false
+document.addEventListener('visibilitychange',()=>{
+ clearTimeout(pollTimer)
+ if(!document.hidden)poll()
+})
 async function poll(){
- if(waiting){setTimeout(poll,5000);return}
+ if(polling||document.hidden)return
+ clearTimeout(pollTimer)
+ if(waiting){pollTimer=setTimeout(poll,5000);return}
+ polling=true
  try{
  const r=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});const d=await r.json()
- if(waiting){setTimeout(poll,5000);return}
+ if(waiting||document.hidden)return
  // Keep background quote activity out of the shared connection line.
  const market=d.status.match(/^(Fetching quotes|Quote limit · paused for 60 s|Watchlist empty)/)?.[0]
  const connection=market?'Connected'+d.status.slice(market.length):d.status
@@ -440,7 +448,10 @@ async function poll(){
  a.append(name,price,info);return a}))
  if(!d.rows.length)el('quotes').textContent='Add a ticker to get started.'
  }catch{el('status').textContent='Device unreachable · reconnecting…'}
- setTimeout(poll,5000)
+ finally{
+  polling=false
+  if(!document.hidden)pollTimer=setTimeout(poll,5000)
+ }
 }
 el('save').onclick=async()=>{
  if(!append()||!el('rate').reportValidity())return

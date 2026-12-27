@@ -63,6 +63,12 @@ The board stores settings in unencrypted NVS flash. Keep physical access to the 
 
 In **Matrix studio**, the selected tab controls the editor. **On device** identifies the app currently running. Use the app’s **Show**, **Send** or **Start** button to change it.
 
+### Live view
+
+**Live** mirrors the running app. Choose **Preview** or **Edit artwork** to work locally, then **View live** to return without sending changes. Up to two browsers or tabs can watch live at once. Hidden tabs release their connection and stop polling. Reopening a tab reconnects it.
+
+**Waiting for frames…** appears after about 3.5 seconds without a valid frame. The dashboard keeps the last image visible. If the pause lasts about 8.5 seconds or the connection closes, **Reconnecting…** indicates that the browser is retrying. Repeated failures increase the delay between attempts. Close extra live tabs and check Wi-Fi signal strength if the message persists.
+
 ### Free text and pixel art
 
 - **Free text** accepts up to 200 Unicode code points. Choose left or right scroll, bounce, blink or still. Messages wider than 32 columns need a moving effect. ASCII uses the board font. Other glyphs use the browser’s fonts and may lose detail at eight pixels high. Check the preview, then choose **Send text**.
@@ -140,6 +146,8 @@ Switches fire at the specified Singapore clock minute after synchronization. A m
 
 - [main.cpp](src/main.cpp) drives the four FC-16 modules with MD_Parola. The FreeRTOS worker `fetchTask()` handles HTTPS for quotes, arrivals and weather. The main loop queues requests in `schedule()` and updates the display in `scroll()`. Keep `matrix.displayAnimate()` running between frames.
 - [ui.h](src/ui.h) embeds the dashboard. [The editor](src/studio_ui.h) fetches the font and saved content with `GET /content`. [The playback code](src/content.h) validates `POST /content` and saves a separate `matrix1` NVS record. Columns run left to right with the top LED in bit zero. [The renderer](src/matrix_frames.h) needs no network or per-frame allocation.
+- [mirror.h](src/mirror.h) serves `GET /frames` as server-sent events. Each event contains one app digit (0–6), one display-state digit (0 for normal, 1 for dimmed, 2 for off) and 64 hexadecimal characters encoding the 32 columns. An unchanged image gets a heartbeat about every 1.5 seconds. Each viewer finishes any partial write before sending the latest frame. The browser paints at most once per animation frame.
+- [compress_ui.py](compress_ui.py) generates gzip assets during the PlatformIO build. [dashboard_http.h](src/dashboard_http.h) serves compressed or plain assets and JSON using two non-blocking response slots. Each slot sends up to 1,440 bytes per loop iteration. A dashboard request or live viewer keeps Wi-Fi power saving off until 30 seconds after the last activity.
 - [apps_core.h](src/apps_core.h) defines timer phases and weekly schedule matching. [tools_ui_api.h](src/tools_ui_api.h) applies scheduled switches and handles power and timer commands. [features.h](src/features.h) handles night mode.
 
 ## Host tests
@@ -152,6 +160,7 @@ g++ -std=c++11 tests/startup.cpp -o /tmp/matrix-startup && /tmp/matrix-startup
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/apps.cpp -o /tmp/matrix-apps && /tmp/matrix-apps
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/arrivals.cpp -o /tmp/matrix-buses && /tmp/matrix-buses
 g++ -std=c++11 tests/frames.cpp -o /tmp/matrix-frames && /tmp/matrix-frames
+g++ -std=c++11 -Itests/fake tests/frames_retry.cpp -o /tmp/matrix-retry && /tmp/matrix-retry
 g++ -std=c++11 tests/content.cpp -o /tmp/matrix-content && /tmp/matrix-content
 ```
 

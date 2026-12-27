@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <esp32-hal-rgb-led.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <WebServer.h>
@@ -11,10 +12,11 @@
 #include "ui.h"
 #include "studio_ui.h"
 #include "startup_display.h"
+#include "dashboard_http.h"
 
 MD_Parola matrix(MD_MAX72XX::FC16_HW,4,6,5,4); // DIN, CLK, CS, modules
 constexpr uint16_t port=80;
-WebServer server(port);
+DashboardServer server(port);
 Preferences prefs;
 struct Settings {
   char list[3001],ssid[33],pass[64],reserved[129] /* preserve NVS layout */;
@@ -83,11 +85,22 @@ bool online(){return WiFi.status()==WL_CONNECTED;}
 bool synced(){return time(nullptr)>1700000000;}
 #include "update.h"
 #include "features.h"
+// Keep the setup hotspot and station on narrow 2.4 GHz channels.
+// Set the station width only after enabling STA, including USB provisioning.
+void narrowChannel(wifi_interface_t iface){
+  const auto result=esp_wifi_set_bandwidth(iface,WIFI_BW_HT20);
+  if(result!=ESP_OK)Serial.printf("Wi-Fi bandwidth fallback: %d\n",int(result));
+}
+void joinStation(const char *ssid,const char *password){
+  narrowChannel(WIFI_IF_STA);
+  WiFi.begin(ssid,password);
+}
 #include "uart_setup.h"
 #include "content.h"
 #include "buses.h"
 #include "weather.h"
 #include "tools_ui_api.h"
+#include "mirror.h"
 void restartDevice(){
   if(!localWrite() || server.arg("confirm")!="restart")
     return server.send(403,"text/plain","Confirm restart from the device dashboard.");
@@ -157,19 +170,16 @@ void save(){
   cfg=draft;
   if(watch)parseList(cfg.list,true);
   server.send(200,"text/plain",watch?"Saved. Quotes refresh automatically.":"Wi-Fi saved. Connecting…");
-  if(ssid.length()){WiFi.mode(WIFI_AP_STA);WiFi.disconnect();WiFi.begin(cfg.ssid,cfg.pass);configTime(0,0,"pool.ntp.org","time.google.com");}
+  if(ssid.length()){WiFi.mode(WIFI_AP_STA);WiFi.disconnect();joinStation(cfg.ssid,cfg.pass);configTime(0,0,"pool.ntp.org","time.google.com");}
 }
 void state(){
-  server.sendHeader("Cache-Control","no-store");
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200,"application/json","");
-  String chunk;
-  chunk.reserve(4200);
+  auto *reply=dashboard::acquire(server,4096+strlen(cfg.list)+86*count);
+  if(!reply)return;
+  String &chunk=reply->json;
   chunk="{\"admin\":";chunk+=(admin()?"true":"false");
   extraState(chunk);
   buses::state(chunk);
   weather::state(chunk);apps::state(chunk);
-  if(chunk.length()>640){server.sendContent(chunk);chunk="";}
   chunk+=",\"active\":";chunk+=int(panel::current.mode);
   chunk+=",\"lastAddress\":\"";chunk+=lastAddress;chunk+='"';
   chunk+=",\"boot\":";chunk+=bootId;
@@ -186,9 +196,8 @@ void state(){
     chunk+="[\"";chunk+=q.symbol;chunk+="\",";chunk+=String(q.price,2);chunk+=',';
     chunk+=isfinite(q.change)?String(q.change,2):String("null");
     chunk+=',';chunk+=q.stamp;chunk+=",\"";chunk+=q.error?q.error:"";chunk+="\"]";
-    if(chunk.length()>1024){server.sendContent(chunk);chunk="";}
   }
-  chunk+="]}";server.sendContent(chunk);server.sendContent("");
+  chunk+="]}";reply->finishJSON();
 }
 void fetchTask(void*){
   Job j;
@@ -353,16 +362,18 @@ void setup(){
   matrix.displayShutdown(!displayEnabled);
   Serial.println("Starting setup network");
   if(!WiFi.softAP("Tape-C3",secret.c_str()))Serial.println("AP failed");
+  narrowChannel(WIFI_IF_AP);
   WiFi.setAutoReconnect(true);
-  if(*cfg.ssid)WiFi.begin(cfg.ssid,cfg.pass);
+  if(*cfg.ssid)joinStation(cfg.ssid,cfg.pass);
   if(*cfg.ssid)configTime(0,0,"pool.ntp.org","time.google.com");
-  const char* headers[]={"X-Tape"};server.collectHeaders(headers,1);
-  server.on("/",HTTP_GET,[]{server.sendHeader("Cache-Control","no-store");server.sendHeader("X-Frame-Options","DENY");server.send_P(200,"text/html; charset=utf-8",page);});
-  server.on("/studio.js",HTTP_GET,[]{
-    server.sendHeader("Cache-Control","no-store");
-    server.send_P(200,"application/javascript; charset=utf-8",studioScript);
+  const char* headers[]={"X-Tape","Accept-Encoding"};server.collectHeaders(headers,2);
+  server.on("/",HTTP_GET,[]{dashboard::asset(server,"text/html; charset=utf-8",page,htmlGz,sizeof htmlGz);});
+  server.on("/studio.js",HTTP_GET,[]{dashboard::asset(server,"application/javascript; charset=utf-8",studioScript,studioGz,sizeof studioGz);});
+  server.on("/frames",HTTP_GET,mirror::open);
+  server.on("/content",HTTP_GET,[]{
+    auto *reply=dashboard::acquire(server,3000+2*(panel::current.bytes+panel::current.columns));
+    if(reply){panel::encodeContent(reply->json);reply->finishJSON();}
   });
-  server.on("/content",HTTP_GET,panel::readContent);
   server.on("/content",HTTP_POST,panel::saveContent);
   server.on("/timer",HTTP_POST,apps::timerPost);
   server.on("/power",HTTP_POST,apps::powerPost);
@@ -383,6 +394,8 @@ void loop(){
   static uint32_t retry=0;
   console::tick();
   if(!testingWifi&&*cfg.ssid&&!online()&&millis()-retry>30000){retry=millis();WiFi.reconnect();}
+  mirror::tick();
+  dashboard::tick();
   server.handleClient();
   if(updater::reboot && int32_t(millis()-updater::reboot)>=0)ESP.restart();
   apps::tick();schedule();nightTick();
