@@ -238,8 +238,8 @@ section{scroll-margin:16px}#system details{padding:14px 0;border-bottom:1px soli
 <p>Open a serial terminal at 115200 baud, 8N1. Disable local echo. Send <code>WIFI</code>, then enter your 2.4 GHz network name and password on separate lines. Send <code>SAVE</code> to test the connection. The board only saves working credentials.</p>
 <p>Send <code>STATUS</code> for the device address. Press Ctrl+C to cancel setup. Saved credentials survive restarts and wireless updates.</p></details>
 <details><summary>Wireless firmware update <small id=slot></small></summary>
-<p>Select a signed .tape file. The board verifies the signature before installing. Leave power connected until the dashboard returns.</p>
-<div class=row><input type=file accept=".tape" id=file><button id=install disabled>Install update</button></div><p id=installMsg role=status></p></details>
+<p>Select a signed .ota file. Older .tape files also work. The board verifies the signature before installing. Leave power connected until the dashboard returns.</p>
+<div class=row><input type=file accept=".ota,.tape" id=file><button id=install disabled>Install update</button></div><p id=installMsg role=status></p></details>
 <p>Restart the display and keep all saved settings.</p>
 <button id=restart class=minor disabled>Restart device</button><small id=restartMsg role=status></small>
 </section></details>
@@ -378,7 +378,7 @@ el('restart').onclick=()=>{
 el('install').onclick=()=>{
  if(!init||waiting)return
  const file=el('file').files[0]
- if(!file||!file.name.endsWith('.tape')){el('installMsg').textContent='Choose a signed .tape file.';return}
+ if(!file||!/\.(ota|tape)$/i.test(file.name)){el('installMsg').textContent='Choose a signed .ota or .tape file.';return}
  if(!confirm('Install '+file.name+' and restart the board?'))return
  const form=new FormData();form.append('firmware',file)
  restartOrUpdate('update',form,'installMsg')

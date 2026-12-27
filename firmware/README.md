@@ -168,7 +168,11 @@ g++ -std=c++11 tests/content.cpp -o /tmp/matrix-content && /tmp/matrix-content
 
 ## Wireless updates
 
-The dashboard accepts signed `.tape` packages. The [verification key](src/public.h) is public. Its matching private key is excluded from this repository. A new build can always be installed over USB. For an independent signing setup, put your own RSA-2048 public key in `src/public.h` and flash that build by USB first.
+The dashboard accepts signed `.ota` and legacy `.tape` packages. Both use the same SHA-256 digest, RSA-2048 signature and firmware image. Only the filename changes.
+
+Dashboards through v1.1.1 check for a lowercase `.tape` suffix before uploading. Use the v1.1.2 legacy download once, or rename a copy of the signed `.ota` file to end in `.tape`. Install only one copy. Reload the dashboard after reboot to use `.ota` next time.
+
+The [verification key](src/public.h) is public. Its matching private key is excluded from this repository. A new build can always be installed over USB. For an independent signing setup, put your own RSA-2048 public key in `src/public.h` and flash that build by USB first.
 
 With the matching private key stored outside the checkout, build and sign from this directory.
 
@@ -177,4 +181,4 @@ pio run -e c3
 sh sign.sh /path/to/private.pem
 ```
 
-The [signing script](sign.sh) checks the signature and writes `Tape-C3.tape`. In **Device settings → System → Wireless firmware update**, select the package and keep the board powered through reboot. [The updater](src/update.h) verifies the package and writes the inactive slot. This application check does not enable hardware secure boot or rollback protection.
+The [signing script](sign.sh) checks the signature and writes `esp32-matrix-display.ota`. In **Device settings → System → Wireless firmware update**, select the package and keep the board powered through reboot. [The updater](src/update.h) verifies the package and writes the inactive slot. This application check does not enable hardware secure boot or rollback protection.

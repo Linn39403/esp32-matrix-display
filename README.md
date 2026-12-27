@@ -22,6 +22,12 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 
 **Optional V7.2 enclosure.** The prototype matrix measures 128.6 × 31.13 × 14.65 mm including solder joints. Check your module before printing. The case uses low-profile soldered leads, [four printed parts](CAD/V7.2/README.md) (front, rear, five-hole bracket and white diffuser), five M3 × 16 mm socket-head screws, four M3 nuts and one M3 threaded insert.
 
+## What's new in v1.1.2
+
+Wireless updates now use **`.ota`**. If your dashboard asks for `.tape`, install the [legacy download](https://github.com/Linn39403/esp32-matrix-display/releases/download/v1.1.2/esp32-matrix-display-v1.1.2-legacy.tape) once. Both files contain identical signed firmware. Install only one.
+
+After the [update](#quick-start), reload your dashboard and check for **v1.1.2** under **Device settings → System**. You can use `.ota` for future updates.
+
 ## What's new in v1.1.1
 
 **The dashboard can now catch up when the LEDs keep scrolling but the preview freezes.** After about 2.3 seconds without a live frame, the browser asks the ESP32 for a single image over a separate connection. **Snapshot** means you’re seeing that image. **Live** returns automatically when streaming resumes.
@@ -31,8 +37,6 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 - **Radio settings.** The USB-powered display keeps Wi-Fi power saving off, which can increase idle power use. The test board reported a 20 MHz channel width and a 20 dBm transmit power limit.
 
 In a test with Bus Arrivals running on an ESP32-C3, we paused the stream in the browser. A fresh snapshot appeared after 2.39 seconds and live updates resumed after 2.72 seconds. Recovery time depends on Wi-Fi conditions.
-
-After [installing the update](#quick-start), reload any open dashboard tabs. Check **Device settings → System** for **v1.1.1**.
 
 ## Use the web dashboard
 
@@ -139,9 +143,10 @@ The [latest release](https://github.com/Linn39403/esp32-matrix-display/releases/
 | Board | File | Installation |
 | --- | --- | --- |
 | New ESP32-C3-DevKitM-1 with 4 MB flash, revision 0.2 or later | `*-factory.bin` | Flash over USB at `0x0`, then follow [USB SETUP](#usb-setup-on-a-new-board). **This erases all settings.** |
-| Display already running a compatible release | `*-ota.tape` | Open **Device settings → System → Wireless firmware update**. Install the signed update, wait for restart and reload the dashboard. Saved settings are preserved. |
+| Dashboard asks for `.tape` (v1.1.1 and earlier) | `*-legacy.tape` | Install this copy of v1.1.2 once, then reload the dashboard. |
+| Dashboard accepts `.ota` (v1.1.2 and later) | `*.ota` | Select the signed update for your display. Older signed `.tape` files still work. |
 
-**What is a `.tape` file?** It's this project's signed firmware package for wireless updates. The ESP32 checks the signature and verifies the firmware contents before installing the update. Upload the file as downloaded through the dashboard. For a first install over USB, use the factory `.bin` file instead.
+**Wireless installation** — Open **Device settings → System → Wireless firmware update**, select the file and choose **Install update**. Leave power connected until the display restarts. The board verifies the signature and keeps your settings. If you already downloaded the `.ota` file for an older dashboard, you can rename its extension to `.tape`. Never rename a factory `.bin` for wireless use.
 
 ### Build from source
 

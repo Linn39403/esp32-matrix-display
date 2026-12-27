@@ -1,9 +1,9 @@
 #!/bin/sh
-# Usage: sh sign.sh /path/to/private.pem [output.tape]
+# Usage: sh sign.sh /path/to/private.pem [output.ota]
 set -eu
 image=.pio/build/c3/firmware.bin
 key=${1:?Supply the matching RSA private key}
-out=${2:-Tape-C3.tape}
+out=${2:-esp32-matrix-display.ota}
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/hash" "$tmp/sig" "$tmp/public"; rmdir "$tmp"' EXIT
 openssl dgst -sha256 -binary "$image" > "$tmp/hash"

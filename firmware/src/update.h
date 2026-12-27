@@ -52,7 +52,7 @@ void receive(){
   }
 }
 void finish(){
-  if(!success){cancel();server.send(403,"text/plain","Update rejected. Choose a signed Tape package.");return;}
+  if(!success){cancel();server.send(403,"text/plain","Update rejected. Choose a signed firmware update for this display.");return;}
   success=false;server.send(200,"text/plain","Verified. Restarting the device…");
   reboot=millis()+1200;
 }

@@ -18,6 +18,7 @@ managed_components/
 *.p12
 *.pfx
 *.bin
+*.ota
 *.tape
 *hotspot*.txt
 *access*.txt

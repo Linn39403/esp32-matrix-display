@@ -182,7 +182,7 @@ void state(){
   if(!reply)return;
   String &chunk=reply->json;
   chunk="{\"admin\":";chunk+=(admin()?"true":"false");
-  chunk+=",\"firmware\":\"1.1.1\",\"wifi\":{\"txLimitDbm\":";
+  chunk+=",\"firmware\":\"1.1.2\",\"wifi\":{\"txLimitDbm\":";
   int8_t power=0;
   wifi_ps_type_t ps;
   wifi_bandwidth_t bw;
