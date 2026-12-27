@@ -7,7 +7,7 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
   <em>Bus arrivals in Singapore on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
 </p>
 
-[Component list](#component-list) · [Download firmware](https://github.com/Linn39403/esp32-matrix-display/releases/latest) · [Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+[Component list](#component-list) · [Download firmware](https://github.com/Linn39403/esp32-matrix-display/releases/latest) · [Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Exploded view](#exploded-view) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
 
 <a id="hardware"></a>
 
@@ -141,6 +141,8 @@ The [latest release](https://github.com/Linn39403/esp32-matrix-display/releases/
 | New ESP32-C3-DevKitM-1 with 4 MB flash, revision 0.2 or later | `*-factory.bin` | Flash over USB at `0x0`, then follow [USB SETUP](#usb-setup-on-a-new-board). **This erases all settings.** |
 | Display already running a compatible release | `*-ota.tape` | Open **Device settings → System → Wireless firmware update**. Install the signed update, wait for restart and reload the dashboard. Saved settings are preserved. |
 
+**What is a `.tape` file?** It's this project's signed firmware package for wireless updates. The ESP32 checks the signature and verifies the firmware contents before installing the update. Upload the file as downloaded through the dashboard. For a first install over USB, use the factory `.bin` file instead.
+
 ### Build from source
 
 Install PlatformIO Core and connect the ESP32-C3 with a USB data cable. From the repository root, run the following commands. Replace `/dev/ttyUSB0` with the port reported by `pio device list`, such as `COM5` on Windows.
@@ -173,5 +175,11 @@ On later boots, the matrix scrolls the home-network IP address and port once, th
 The **V7.2** PLA enclosure measures **135.8 × 39.6 × 37.8 mm**. Print the [front](CAD/V7.2/V7.2_Front.stl) and [rear](CAD/V7.2/V7.2_Rear.stl) as a pair so the hook engages the matching pocket opposite the fifth screw.
 
 For a new build, also print the [five-hole matrix bracket](CAD/V7.2/Matrix_bracket.stl) and [white diffuser](CAD/V7.2/Diffuser_0.6_guided.stl). You can reuse these parts if you already have them.
+
+### Exploded view
+
+![V7.2 enclosure, from left to right, showing the front shell with its hook, white diffuser, LED matrix, five-hole bracket, ESP32-C3, rear shell and five M3 screws](docs/exploded.png)
+
+The white diffuser sits between the front shell and the LED matrix. The yellow bracket holds the matrix in place. The ESP32-C3 clips into the rear shell with its USB port facing the side opening. The wiring is omitted for clarity.
 
 See the [V7.2 print and assembly guide](CAD/V7.2/README.md) for print orientation, PLA settings and assembly steps. Download the [interactive viewer](CAD/V7.2/V7.2_Viewer.html) and open it locally to inspect the latch, cross-sections and exploded view.
