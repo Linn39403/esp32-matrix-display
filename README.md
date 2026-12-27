@@ -10,15 +10,39 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 
 In **Matrix studio**, each tab shows only the controls for that app. The **On device** label tells you what’s playing. You can preview a change without interrupting the matrix, then use the app’s **Send**, **Show** or **Start** button to put it on the display.
 
-| App | What you can do |
-| --- | --- |
-| **Stocks** | Build and reorder a watchlist of up to 300 USD tickers. Set the refresh interval and read the symbol, price and daily change with **Pause & read** or **Continuous scroll**. |
-| **Free text** | Write up to 200 characters, insert symbols and preview left or right scrolling, bounce, blink or still text. |
-| **Pixel art** | Draw and erase on a 32 × 8 grid. Start from a built-in icon, undo a stroke, mirror the image or add motion. |
-| **Bus arrivals** | Enter a five-digit Singapore bus stop code. Pick individual services or **Select all**. The matrix cycles through the next arrivals and the dashboard shows up to three estimates per service. |
-| **Weather** | Choose from 47 Singapore areas. See temperature in °C, conditions, humidity and the hourly chance of rain. |
-| **Pomodoro** | Set focus time, break time and rounds. Pause, resume, skip a phase or reset. The default is four 25-minute rounds with five-minute breaks. |
-| **Countdown** | Start a duration timer up to 99:59:59 or count down to a date and time in Singapore. |
+Each animation shows the dashboard’s 32 × 8 preview with sample data.
+
+<table>
+  <tr><th width="46%">Matrix preview</th><th>App controls</th></tr>
+  <tr>
+    <td><img src="docs/apps/stocks.gif" alt="Watchlist symbols cycling through SOFI, NVDA, AAPL and MSFT" width="400"></td>
+    <td><strong>Stocks</strong><br>Build and reorder a watchlist of up to 300 USD tickers. Set the refresh interval and read the symbol, price and daily change with <strong>Pause &amp; read</strong> or <strong>Continuous scroll</strong>.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/free-text.gif" alt="HELLO, a heart and ESP32 scrolling to the left" width="400"></td>
+    <td><strong>Free text</strong><br>Write up to 200 characters, insert symbols and preview left or right scrolling, bounce, blink or still text.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/pixel-art.gif" alt="Drawing a pulse line on either side of a heart" width="400"></td>
+    <td><strong>Pixel art</strong><br>Draw and erase on a 32 × 8 grid. Start from a built-in icon, undo a stroke, mirror the image or add motion.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/bus-arrivals.gif" alt="A bus icon and service number followed by the wait in minutes or ARR" width="400"></td>
+    <td><strong>Bus arrivals</strong><br>Enter a five-digit Singapore bus stop code. Pick individual services or <strong>Select all</strong>. The matrix cycles through the next arrivals and the dashboard shows up to three estimates per service.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/weather.gif" alt="Temperature, cloud cover, humidity and chance of rain" width="400"></td>
+    <td><strong>Weather</strong><br>Choose from 47 Singapore areas. See temperature in °C, conditions, humidity and the hourly chance of rain.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/pomodoro.gif" alt="The last five seconds of focus time followed by a five-minute break" width="400"></td>
+    <td><strong>Pomodoro</strong><br>Set focus time, break time and rounds. Pause, resume, skip a phase or reset. The default is four 25-minute rounds with five-minute breaks.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/apps/countdown.gif" alt="An eight-second timer counting down to DONE" width="400"></td>
+    <td><strong>Countdown</strong><br>Start a duration timer up to 99:59:59 or count down to a date and time in Singapore.</td>
+  </tr>
+</table>
 
 The board fetches quotes from Yahoo Finance, Singapore bus arrivals from LTA via ArriveLah and weather from Open-Meteo. These integrations need no API key for personal use. Quotes can be delayed or rate-limited. See [data sources and refresh intervals](firmware/README.md#live-data) for details.
 
