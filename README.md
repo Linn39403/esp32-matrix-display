@@ -2,7 +2,10 @@
 
 A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start a focus session or draw pixel art from a browser on your Wi-Fi network. The ESP32-C3 serves the dashboard and runs the display even after you close the browser.
 
-![Matrix display enclosure with ESP32 in red dots across the white diffuser and the USB port on the right](docs/display.png)
+<p align="center">
+  <img src="docs/hardware-demo.gif" width="640" alt="A working ESP32 display cycling through Singapore bus services 58, 105, 109 and 133 and their arrival times"><br>
+  <em>Bus arrivals on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
+</p>
 
 [Quick start](#quick-start) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
 
@@ -10,12 +13,12 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
 
 In **Matrix studio**, each tab shows only the controls for that app. The **On device** label tells you what’s playing. You can preview a change without interrupting the matrix, then use the app’s **Send**, **Show** or **Start** button to put it on the display.
 
-Each animation shows the dashboard’s 32 × 8 preview with sample data.
+The previews below use sample data. The Stocks app shows the ticker, price and daily change in **Pause & read** mode.
 
 <table>
   <tr><th width="46%">Matrix preview</th><th>App controls</th></tr>
   <tr>
-    <td><img src="docs/apps/stocks.gif" alt="Watchlist symbols cycling through SOFI, NVDA, AAPL and MSFT" width="400"></td>
+    <td><img src="docs/apps/stocks.gif" alt="AAPL at $225.48, up 1.26%, followed by NVDA at $138.72, down 0.84%" width="400"></td>
     <td><strong>Stocks</strong><br>Build and reorder a watchlist of up to 300 USD tickers. Set the refresh interval and read the symbol, price and daily change with <strong>Pause &amp; read</strong> or <strong>Continuous scroll</strong>.</td>
   </tr>
   <tr>
@@ -121,6 +124,8 @@ Try **Free text** first. Type `ESP32`, choose a scrolling effect and select **Se
 Use a trusted network. The local HTTP dashboard has no login.
 
 ## Enclosure
+
+![Render of the matrix display enclosure with ESP32 in red dots across the white diffuser and the USB port on the right](docs/display.png)
 
 The **V7.2** PLA enclosure measures **135.8 × 39.6 × 37.8 mm**. Print the [front](CAD/V7.2/V7.2_Front.stl) and [rear](CAD/V7.2/V7.2_Rear.stl) as a pair so the hook engages the matching pocket opposite the fifth screw.
 
