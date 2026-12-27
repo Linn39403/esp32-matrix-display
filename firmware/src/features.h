@@ -22,10 +22,11 @@ void nightTick(){
   bool active=synced() && (night.start<night.end?(m>=night.start&&m<night.end):(m>=night.start||m<night.end));
   bool off=!displayEnabled||(active&&night.mode==2),dim=active&&night.mode==1;
   if(off!=sleeping || dim!=dimmed || restartScreen){
+    // A clock sync can change dimming halfway through the boot address.
+    restartScreen=!off && (sleeping || restartScreen);
     sleeping=off;dimmed=dim;
     matrix.setIntensity(dim?0:screen.brightness-1);
     matrix.displayShutdown(off);
-    restartScreen=!off;
   }
 }
 void extraState(String &s){

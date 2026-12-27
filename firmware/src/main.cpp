@@ -10,6 +10,7 @@
 #include "roots.h"
 #include "ui.h"
 #include "studio_ui.h"
+#include "startup_display.h"
 
 MD_Parola matrix(MD_MAX72XX::FC16_HW,4,6,5,4); // DIN, CLK, CS, modules
 constexpr uint16_t port=80;
@@ -32,6 +33,9 @@ int count=0,cursor=0,slide=0;
 uint32_t cycleStart=0,version=0,due=0,lastStart=0,blockedUntil=0;
 bool busy=false,blocked=false,started=false;
 char banner[96];
+StartupDisplay startup;
+char lastAddress[22]={},addressBanner[22]={};
+bool showingAddress=false;
 struct Screen { uint8_t speed=5, brightness=1, mode=1; } screen;
 uint8_t phase=0;
 Quote snapshot{};
@@ -167,6 +171,7 @@ void state(){
   weather::state(chunk);apps::state(chunk);
   if(chunk.length()>640){server.sendContent(chunk);chunk="";}
   chunk+=",\"active\":";chunk+=int(panel::current.mode);
+  chunk+=",\"lastAddress\":\"";chunk+=lastAddress;chunk+='"';
   chunk+=",\"boot\":";chunk+=bootId;
   chunk+=",\"speed\":";chunk+=int(screen.speed);
   chunk+=",\"brightness\":";chunk+=int(screen.brightness);
@@ -270,34 +275,14 @@ void schedule(){
   xQueueSend(jobs,&j,portMAX_DELAY);
 }
 void scroll(){
-  static uint32_t shownIP=0;
-  static bool first=true;
-  static bool repeatIP=false;
-  const bool connected=online() && uint32_t(WiFi.localIP())!=0;
-  const IPAddress address=connected?WiFi.localIP():WiFi.softAPIP();
-  // Announce the boot address and any new station IP once before returning
-  // to a locally saved message or drawing, even without Wi-Fi or NTP.
   if(panel::current.mode!=panel::Stocks){
-    if(first || panel::address!=uint32_t(address)){
-      panel::address=uint32_t(address);
-    }else{
-      if(buses::active())buses::show();
-      else if(weather::active())weather::show();
-      else panel::begin();
-      return;
-    }
+    if(buses::active())buses::show();
+    else if(weather::active())weather::show();
+    else panel::begin();
+    return;
   }
-  if(panel::current.mode!=panel::Stocks || !connected || first || shownIP!=uint32_t(address) || repeatIP){
-    snprintf(banner,sizeof banner,"%s %s:%u",connected?"WiFi":"Tape-C3",address.toString().c_str(),port);
-    if((first || shownIP!=uint32_t(address)) && console::stage==console::Idle)
-      Serial.printf("Display: %s\n",banner);
-    repeatIP=panel::current.mode==panel::Stocks && connected && (first || shownIP!=uint32_t(address));
-    shownIP=uint32_t(address);
-    first=false;
-  }
-  else if(!count||!synced()){
-    snprintf(banner,sizeof banner,"%s",status());
-    repeatIP=true;
+  if(!*cfg.ssid || !online() || !uint32_t(WiFi.localIP()) || !count || !synced()){
+    snprintf(banner,sizeof banner,"%s",*cfg.ssid?status():"USB SETUP");
   }
   else if(screen.mode){
     // Freeze one quote across the three panels, even during a refresh.
@@ -366,7 +351,7 @@ void setup(){
   matrix.addChar('^',up);matrix.addChar('~',down);
   matrix.setIntensity(screen.brightness-1);
   matrix.displayShutdown(!displayEnabled);
-  Serial.println("Starting Tape-C3");
+  Serial.println("Starting setup network");
   if(!WiFi.softAP("Tape-C3",secret.c_str()))Serial.println("AP failed");
   WiFi.setAutoReconnect(true);
   if(*cfg.ssid)WiFi.begin(cfg.ssid,cfg.pass);
@@ -390,7 +375,7 @@ void setup(){
   Serial.printf("HTTP listening on port %u\n",port);
   jobs=xQueueCreate(1,sizeof(Job));results=xQueueCreate(1,sizeof(Result));
   xTaskCreate(fetchTask,"feeds",10240,nullptr,1,nullptr);
-  scroll();
+  startup.started=millis();
   if(!*cfg.ssid)Serial.println("USB SETUP READY");
   console::help();
 }
@@ -401,15 +386,34 @@ void loop(){
   server.handleClient();
   if(updater::reboot && int32_t(millis()-updater::reboot)>=0)ESP.restart();
   apps::tick();schedule();nightTick();
-  if(sleeping){delay(2);return;}
-  if(panel::playing && online() && uint32_t(WiFi.localIP()) &&
-     uint32_t(WiFi.localIP())!=panel::address)restartScreen=true;
-  if(restartScreen){
+  if(sleeping){
+    if(showingAddress){showingAddress=false;startup.last=0;}
+    delay(2);return;
+  }
+  // Keep the console, web server, timers and network responsive during DHCP.
+  const bool connected=online();
+  const uint32_t station=connected?uint32_t(WiFi.localIP()):0;
+  const auto action=startup.poll(millis(),*cfg.ssid,testingWifi,connected,station,restartScreen);
+  if(action==StartupDisplay::Wait){delay(2);return;}
+  if(restartScreen || action!=StartupDisplay::Continue){
     if(buses::active())buses::resetRotation();
-    restartScreen=false;panel::playing=false;phase=0;matrix.displayClear();scroll();
+    restartScreen=false;panel::playing=false;phase=0;matrix.displayClear();
+    showingAddress=action==StartupDisplay::Announce;
+    if(showingAddress){
+      snprintf(addressBanner,sizeof addressBanner,"%s:%u",IPAddress(station).toString().c_str(),unsigned(port));
+      if(console::stage==console::Idle)Serial.printf("Display: %s\n",addressBanner);
+      matrix.displayScroll(addressBanner,PA_LEFT,PA_SCROLL_LEFT,stepMs());
+    }else scroll();
   }
   if(panel::playing && apps::isTimer())apps::draw();
   else if(panel::playing)panel::animate();
-  else if(matrix.displayAnimate())scroll();
+  else if(matrix.displayAnimate()){
+    if(showingAddress){
+      // Only report an address after the matrix finishes the entire scroll.
+      memcpy(lastAddress,addressBanner,sizeof lastAddress);
+      showingAddress=false;
+    }
+    scroll();
+  }
   delay(2);
 }

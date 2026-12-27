@@ -25,7 +25,6 @@ void tick(){
   panel::Content &next=panel::pending;
   next=panel::current;next.mode=mode;
   if(!panel::valid(next)||!panel::storeContent(next))return;
-  panel::address=online()?uint32_t(WiFi.localIP()):uint32_t(WiFi.softAPIP());
   panel::activateApp(mode);restartScreen=true;
 }
 bool canWrite(){

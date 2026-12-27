@@ -6,7 +6,7 @@ namespace panel {
 Content current,pending; // Only the main loop stages writes.
 void activateApp(uint8_t mode);
 bool playing=false;
-uint32_t tick=0, nextFrame=0, address=0;
+uint32_t tick=0, nextFrame=0;
 
 void load(){
   if(!prefs.isKey("matrix1"))return;
@@ -136,7 +136,6 @@ void saveContent(){
   if(!valid(pending))return server.send(400,"text/plain","Check the content length and effect.");
   if(!storeContent(pending))return server.send(500,"text/plain","Could not save. Previous display kept.");
   activateApp(mode);
-  address=online()?uint32_t(WiFi.localIP()):uint32_t(WiFi.softAPIP());
   restartScreen=true;
   server.send(200,"text/plain",sleeping?"Saved. Display is off.":"Saved to the matrix.");
 }

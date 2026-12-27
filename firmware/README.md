@@ -1,6 +1,6 @@
 # Firmware
 
-This PlatformIO project builds Arduino on ESP-IDF for the 4 MB ESP32-C3-DevKitM-1. The environment is `c3`. The setup network is named **Tape-C3**.
+This PlatformIO project builds Arduino on ESP-IDF for the 4 MB ESP32-C3-DevKitM-1. The environment is `c3`.
 
 ## Reproducible build
 
@@ -13,16 +13,42 @@ python -m pip install platformio==6.2.0 setuptools==80.10.2 pyserial==3.5
 pio run -e c3
 pio device list
 pio run -e c3 -t upload --upload-port /dev/ttyUSB0
-python wifi_setup.py /dev/ttyUSB0
 ```
 
 Use the port from `pio device list`. The first build downloads the platform and libraries pinned in [platformio.ini](platformio.ini). Keep [sdkconfig.defaults](sdkconfig.defaults) and [partitions.csv](partitions.csv) together. They set the C3 revision target, enable Arduino startup and define two application slots. The generated `sdkconfig.c3` stays local.
 
 ## Wi-Fi and recovery
 
-The [USB helper](wifi_setup.py) reads the password without echoing it. The board tests the connection for up to 30 seconds. It saves the new credentials only after getting an IP address.
+### USB SETUP on a new board
 
-For manual setup, open a serial terminal at **115200 baud, 8N1**, with local echo and logging disabled. Close other programs using the port.
+After the first upload, a board with no saved Wi-Fi credentials and the default Stocks app scrolls **USB SETUP**. Keep the USB data cable connected and choose one setup method. Only one program can use the serial port at a time.
+
+**Guided setup** — Close any serial monitor. From this directory, run the [USB helper](wifi_setup.py) in the Python environment above.
+
+```sh
+python wifi_setup.py /dev/ttyUSB0
+```
+
+Enter your 2.4 GHz network name and password, then confirm with `y`. The helper hides password entry and prints the dashboard URL on success.
+
+**Manual setup** — Open a serial terminal at **115200 baud, 8N1** with local echo and logging disabled. Press Enter after each line and wait for the next prompt. Replace the bracketed descriptions with your own values, omitting the brackets.
+
+```text
+WIFI
+<2.4 GHz network name>
+<Wi-Fi password>
+SAVE
+```
+
+The SSID must be 1–32 bytes and the password 8–63 bytes. The board tests the connection for up to 30 seconds. It writes the credentials to flash only after it gets an IP address. A failed attempt leaves the previous settings intact. To retry or change networks, send `WIFI` again.
+
+Open the reported HTTP address from a device on the same network. Saved credentials survive restarts and wireless firmware updates.
+
+### Startup and recovery
+
+On a configured board, the display waits up to eight seconds for a home-network address. It scrolls the IP and port once, then resumes the saved app. If the connection takes longer, the app starts offline. The matrix announces the address when it becomes available and again if the address changes. Reconnecting to the same address does not repeat the announcement.
+
+The setup hotspot **Tape-C3** remains available for recovery. Its name and address stay off the matrix. Use `STATUS` for the current connection or `AP` for the setup network details.
 
 | Command | Action |
 | --- | --- |
@@ -35,7 +61,7 @@ The board stores settings in unencrypted NVS flash. Keep physical access to the 
 
 ## Changing what the display shows
 
-At startup the matrix scrolls its IP address and port, then resumes the saved app. Open that address from the same network. In **Matrix studio**, the selected tab controls the editor. **On device** identifies the app currently running. Use the app’s **Show**, **Send** or **Start** button to change it.
+In **Matrix studio**, the selected tab controls the editor. **On device** identifies the app currently running. Use the app’s **Show**, **Send** or **Start** button to change it.
 
 ### Free text and pixel art
 
@@ -118,10 +144,11 @@ Switches fire at the specified Singapore clock minute after synchronization. A m
 
 ## Host tests
 
-To check timers, scheduling, live data parsing, rendering and storage without a board, run these commands from the firmware directory. The content harness uses simulated preferences, HTTP requests and display hardware.
+To check startup, timers, scheduling, live data parsing, rendering and storage without a board, run these commands from the firmware directory. The content harness uses simulated preferences, HTTP requests and display hardware.
 
 ```sh
 # After PlatformIO has installed ArduinoJson
+g++ -std=c++11 tests/startup.cpp -o /tmp/matrix-startup && /tmp/matrix-startup
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/apps.cpp -o /tmp/matrix-apps && /tmp/matrix-apps
 g++ -std=c++11 -I.pio/libdeps/c3/ArduinoJson/src tests/arrivals.cpp -o /tmp/matrix-buses && /tmp/matrix-buses
 g++ -std=c++11 tests/frames.cpp -o /tmp/matrix-frames && /tmp/matrix-frames

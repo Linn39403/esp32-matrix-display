@@ -69,25 +69,32 @@ The prototype uses direct wiring and low brightness. The [MAX7219 data sheet, pa
 
 ## Quick start
 
-1. Install PlatformIO Core and connect the board over USB. Replace `/dev/ttyUSB0` with your serial port, such as `COM5` on Windows.
-2. From the repository root, build and upload the firmware.
+Install PlatformIO Core and connect the ESP32-C3 with a USB data cable. From the repository root, run the following commands. Replace `/dev/ttyUSB0` with the port reported by `pio device list`, such as `COM5` on Windows.
 
-   ```sh
-   cd firmware
-   pio run -e c3
-   pio run -e c3 -t upload --upload-port /dev/ttyUSB0
-   ```
+```sh
+cd firmware
+pio device list
+pio run -e c3
+pio run -e c3 -t upload --upload-port /dev/ttyUSB0
+```
 
-3. Close any serial monitor. Run the Wi-Fi helper in a Python environment with `pyserial` installed.
+### USB SETUP on a new board
 
-   ```sh
-   python3 wifi_setup.py /dev/ttyUSB0
-   ```
+A freshly flashed board with no saved Wi-Fi settings scrolls **USB SETUP**. Leave the USB cable connected. You can configure Wi-Fi directly over the serial port without joining a setup network.
 
-4. Enter your 2.4 GHz network name and password. Once connected, open the HTTP address shown on the matrix from a device on the same network. The dashboard listens on port 80.
-5. Try **Free text** first. Type `ESP32`, choose a scrolling effect and select **Send text**. The message runs on the board and stays saved when you close the browser.
+1. Open a serial terminal on the same port at **115200 baud, 8N1**. Disable local echo and session logging so the password stays out of the terminal history.
+2. Type `WIFI` and press Enter. Wait for each prompt before sending the next line.
+3. Enter your **2.4 GHz network name (SSID)**, then your **Wi-Fi password**, pressing Enter after each.
+4. Send `SAVE`. The board tests the connection for up to 30 seconds and saves the credentials only after it gets an IP address.
+5. Open the HTTP address shown on the matrix from a device on the same network. Send `STATUS` over USB to see the address again.
 
-Use a trusted network. The local HTTP dashboard has no login. For serial commands, saved settings and recovery, see the [firmware guide](firmware/README.md#wi-fi-and-recovery).
+If you prefer a guided setup, close the serial terminal and run `python3 wifi_setup.py /dev/ttyUSB0` from the firmware directory with `pyserial` installed. The [firmware guide](firmware/README.md#wi-fi-and-recovery) covers both methods and recovery.
+
+On later boots, the matrix scrolls the home-network IP address and port once, then resumes the saved app. If Wi-Fi takes longer than eight seconds, the app starts offline and the matrix shows the address when it connects.
+
+Try **Free text** first. Type `ESP32`, choose a scrolling effect and select **Send text**. You can close the browser once the message is saved.
+
+Use a trusted network. The local HTTP dashboard has no login.
 
 ## Enclosure
 
