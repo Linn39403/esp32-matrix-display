@@ -18,6 +18,10 @@ The ESP32 hosts the dashboard. You only need a browser on your phone or computer
 3. **Try a message.** In **Matrix studio**, select **Free text**, type `HELLO` in **Message** and choose **Scroll left** under **Effect**. Check the preview, then select **Send text**. When you see **On device · Free text**, you can close the browser.
 4. **Adjust the LEDs.** Expand **Device settings → LED display**, adjust **Scroll speed** and **Brightness**, then select **Apply display**.
 
+![ESP32 web dashboard showing all seven Matrix studio tabs, the HELLO preview, the Scroll left effect and the Send text button](docs/dashboard.png)
+
+*The dashboard previews HELLO while the matrix still shows Weather. Select **Send text** to put the message on the LEDs.*
+
 **If the page won’t open**, check that the address starts with `http://` and that your network allows devices to reach each other. Use a trusted network because the dashboard has no login.
 
 ## Seven apps on one matrix
