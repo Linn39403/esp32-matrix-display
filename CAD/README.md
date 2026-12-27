@@ -1,3 +1,7 @@
+> **Latest enclosure · [V7.2 print files, STEP assembly and interactive viewer](V7.2/README.md)**
+
+> Use both V7.2 shells for the updated USB opening and front latch. The files below are the original V7 revision.
+
 # V7 PLA enclosure
 
 The assembled case measures **135.8 × 39.6 × 37.8 mm**. It fits the measured 128.6 × 31.13 × 14.65 mm matrix, including its solder points. The ESP32-C3 sits behind the display. The USB opening measures 8 × 4.6 mm.
