@@ -7,7 +7,20 @@ A 32 × 8 LED desk display with seven built-in apps. Check your next bus, start 
   <em>Bus arrivals in Singapore on the assembled MAX7219 FC-16 display, filmed through the white diffuser.</em>
 </p>
 
-[Download firmware](https://github.com/Linn39403/esp32-matrix-display/releases/latest) · [Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+[Component list](#component-list) · [Download firmware](https://github.com/Linn39403/esp32-matrix-display/releases/latest) · [Quick start](#quick-start) · [Web dashboard](#use-the-web-dashboard) · [Wiring](#wiring) · [Firmware guide](firmware/README.md) · [Print V7.2](CAD/V7.2/README.md) · [STEP assembly](CAD/V7.2/V7.2_Assembly.step)
+
+<a id="hardware"></a>
+
+## Component list
+
+| Component | Quantity | What to look for |
+| --- | ---: | --- |
+| **ESP32-C3-DevKitM-1** | 1 | Espressif development board with 4 MB flash and Micro-USB. The prebuilt firmware requires chip revision 0.2 or later. |
+| **MAX7219 FC-16 4-in-1 LED dot matrix** | 1 | One board with four 8 × 8 modules side by side, giving a **32 × 8** display. The prototype uses red LEDs. |
+| Micro-USB data cable | 1 | For flashing the firmware and setting up Wi-Fi over USB. |
+| Hookup wires | 5 | Connect VCC, GND, DIN, CS and CLK to the **IN** end of the matrix. See the [wiring table](#wiring) and voltage guidance before connecting. |
+
+**Optional V7.2 enclosure.** The prototype matrix measures 128.6 × 31.13 × 14.65 mm including solder joints. Check your module before printing. The case uses low-profile soldered leads, [four printed parts](CAD/V7.2/README.md) (front, rear, five-hole bracket and white diffuser), five M3 × 16 mm socket-head screws, four M3 nuts and one M3 threaded insert.
 
 ## What's new in v1.1.0
 
@@ -100,16 +113,6 @@ Set up each app once before scheduling it. A manual app change lasts until the n
 - **LED display** adjusts scroll speed and brightness. Turning the display off blanks the LEDs while timers, schedules and the dashboard keep running.
 - **Night mode** dims or blanks the matrix during your chosen hours.
 - **System** shows uptime, Wi-Fi signal and free memory. You can restart the board or install a [signed wireless update](firmware/README.md#wireless-updates).
-
-## Hardware
-
-| Part | Quantity | Details |
-| --- | ---: | --- |
-| ESP32-C3-DevKitM-1 | 1 | 4 MB flash and a Micro-USB data cable |
-| MAX7219 matrix | 1 | FC-16 board with four chained 8 × 8 modules |
-| Hookup wires | 5 | Low-profile soldered connections at the matrix input |
-| Printed parts | 4 | Front, rear, five-hole matrix bracket and one diffuser |
-| M3 hardware | 1 set | Five M3 × 16 mm socket-head screws, four nuts and one threaded insert |
 
 ## Wiring
 
